@@ -417,4 +417,4 @@ while (sdi < 200) {
 assert_eq(sdbad, 0, "SubtractiveSynth_set_prev_modulated_cutoff re-arms the guard");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

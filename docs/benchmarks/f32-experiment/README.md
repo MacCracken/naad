@@ -26,6 +26,25 @@ machine. Every Cyrius variant reproduces the same bits as its Rust twin of the s
 | `exp` | 11.1 | 21.4 |
 | Delay line past the L2 cache, 1 M samples | 3.6 | 3.7 |
 
+## Again on cyrius 6.7.24
+
+The scalar rows, measured again on 2026-12-24 with naad 2.3.6: cycles per sample from the
+CPU's counter, best of 25, alternating the two compilers. The machine was the same and
+busy, so these are cycles rather than nanoseconds, and rustc was 1.100.1. The bits are the
+same on both compilers.
+
+| Scalar biquad, cycles/sample | 6.7.18 f64 | 6.7.18 f32 | 6.7.24 f64 | 6.7.24 f32 | Rust f64 | Rust f32 |
+|---|---:|---:|---:|---:|---:|---:|
+| naad: accessors, one call per sample | 141.0 | | 58.4 | | | |
+| typed, one call per sample | 122.2 | 119.1 | 76.9 | 71.9 | 27.3 | 28.3 |
+| one loop | 51.1 | 51.3 | 27.5 | 27.7 | 12.0 | 12.1 |
+
+The first row is naad 2.3.5 on 6.7.18 and naad 2.3.6 on 6.7.24, so it holds both the
+compiler's gain and naad's own. The other rows are the same source on both. The bank and
+the other paths were not measured again.
+
+## Running it
+
 To run it, copy `biquad.cyr` and `kernels.cyr` beside a tree holding `lib/` and `dist/`, and
 build them with `cyrius build`. Each takes a variant number and a sample count. `biquad.rs`
 is the Rust twin, built `--release` for the scalar rows and with `-C target-cpu=native`

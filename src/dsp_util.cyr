@@ -203,21 +203,24 @@ fn eval_polynomial(coeffs, x) {
 
 # ================================================================
 # dB -> linear amplitude via a 256-entry LUT with linear interpolation.
-# Rust used a LazyLock<[f32;256]>; here the table is a raw block of 256 doubles
-# built on first access. Range [-80, +20] dB; inputs outside clamp to the
-# edges. Avoids powf in per-sample gain stages (compressor/limiter/de-esser), so
-# the lookup reads the block directly: both indices are clamped below, which
-# leaves vec_get's bounds checks nothing to catch.
+# Rust used a LazyLock<[f32;256]>; here the table is 256 doubles of static storage,
+# filled on first access. It is not on the heap because it outlives the call that
+# fills it: a caller may have every alloc() in a scope (alloc_push), and that scope's
+# reset would hand the block out again while this file still read it.
+# Range [-80, +20] dB; inputs outside clamp to the edges. Avoids powf in the
+# compressor's per-sample gain stage, so the lookup reads the table directly: both
+# indices are clamped below, which leaves vec_get's bounds checks nothing to catch.
 # ================================================================
 var DB_LUT_MIN   = 0xC054000000000000;   # -80.0
 var DB_LUT_MAX   = 0x4034000000000000;   #  20.0
 var DB_LUT_RANGE = 0x4059000000000000;   # 100.0
 var DB_LUT_TOP   = 0x406FE00000000000;   # 255.0, the last index
-var _DB_LUT      = 0;                     # table base, 0 until built
+var _DB_LUT_READY = 0;                    # 1 once _db_lut has filled the table
+var _DB_LUT: i64[256];
 
-#must_use
+# Fills the table, then marks it ready, in that order.
 fn _db_lut() {
-    var t = alloc(256 * 8);
+    var t = &_DB_LUT;
     var i = 0;
     while (i < 256) {
         var frac = f64_div(f64_from(i), DB_LUT_TOP);
@@ -225,15 +228,15 @@ fn _db_lut() {
         store64(t + i * 8, f64_pow(f64_from(10), f64_div(db, f64_from(20))));
         i = i + 1;
     }
-    _DB_LUT = t;
-    return t;
+    _DB_LUT_READY = 1;
+    return 0;
 }
 
 # dB to linear amplitude through the interpolated table, clamped to its dB range.
 #must_use
 fn db_to_amplitude_lut(db) {
-    var table = _DB_LUT;
-    if (table == 0) { table = _db_lut(); }
+    if (_DB_LUT_READY == 0) { _db_lut(); }
+    var table = &_DB_LUT;
     if (f64_le(db, DB_LUT_MIN) == 1) { return load64(table); }
     if (f64_ge(db, DB_LUT_MAX) == 1) { return load64(table + 255 * 8); }
     var normalized = f64_div(f64_sub(db, DB_LUT_MIN), DB_LUT_RANGE);
@@ -264,19 +267,22 @@ var U32_MASK = 0xFFFFFFFF;
 # the raw output. `sp` is a POINTER to a 64-bit slot holding the u32 state --
 # Rust took `&mut u32` (rust-old/src/dsp_util.rs), and u32 wrap is emulated with
 # a 0xFFFFFFFF mask after each left shift. A zero state is reset to 1, since 0
-# is the xorshift fixed point and would loop forever.
+# is the xorshift fixed point and would loop forever. Past 64 tokens the compiler
+# ignores `#inline` with a warning, so the body has to stay within that.
+#inline
 #must_use
 fn xorshift32(sp) {
     var x = load64(sp) & U32_MASK;
     if (x == 0) { x = 1; }
-    x = (x ^ ((x << 13) & U32_MASK)) & U32_MASK;
-    x = x ^ (x >> 17);
-    x = (x ^ ((x << 5) & U32_MASK)) & U32_MASK;
+    x ^= (x << 13) & U32_MASK;
+    x ^= x >> 17;
+    x ^= (x << 5) & U32_MASK;
     store64(sp, x);
     return x;
 }
 
 # One step mapped to a signed f32 in [-1.0, 1.0): raw/u32::MAX * 2 - 1.
+#inline
 #must_use
 fn xorshift32_signed_f32(sp) {
     var raw = xorshift32(sp);
@@ -285,6 +291,7 @@ fn xorshift32_signed_f32(sp) {
 }
 
 # One step mapped to an unsigned f32 in [0.0, 1.0): raw/u32::MAX.
+#inline
 #must_use
 fn xorshift32_unit_f32(sp) {
     var raw = xorshift32(sp);

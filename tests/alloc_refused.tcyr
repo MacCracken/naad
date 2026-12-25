@@ -517,4 +517,4 @@ assert_eq(streq(naad_err_name(NAAD_ERR_ALLOCATION), "allocation refused"), 1, "n
 assert_eq(streq(naad_err_name(0 - 7), "unknown error"), 1, "control: -7 is still unknown");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

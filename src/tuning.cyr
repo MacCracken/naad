@@ -51,22 +51,10 @@ fn tuning_midi_to_freq(note) {
 }
 
 # ================================================================
-# _tuning_round -- round half away from zero, Rust's `round`. The stdlib's
-# f64_round is ties-to-even, which puts every note + 0.5 with an even note one
-# semitone below the oracle. a - floor(a) is exact, so the tie test needs no
-# x + 0.5, which would itself round up at the largest double below 0.5.
-# ================================================================
-#must_use
-fn _tuning_round(x) {
-    var a = f64_abs(x);
-    var r = f64_floor(a);
-    if (f64_ge(f64_sub(a, r), F64_HALF) == 1) { r = f64_add(r, F64_ONE); }
-    return r | (x & 0x8000000000000000);
-}
-
-# ================================================================
 # freq_to_midi -- frequency in Hz to nearest MIDI note (0-127).
-# note = 69 + 12 * log2(freq / 440); rounded and clamped to [0, 127].
+# note = 69 + 12 * log2(freq / 440); rounded and clamped to [0, 127]. The rounding
+# is Rust's `round`, a tie away from zero: f64_round sends a tie to even, which puts
+# every note + 0.5 with an even note one semitone low.
 # ================================================================
 #must_use
 fn tuning_freq_to_midi(freq) {
@@ -74,7 +62,7 @@ fn tuning_freq_to_midi(freq) {
     var ratio = f64_div(freq, f64_from(440));
     var log2 = f64_div(f64_ln(ratio), F64_LN2);
     var note = f64_add(f64_from(69), f64_mul(f64_from(12), log2));
-    var clamped = f64_clamp(_tuning_round(note), 0, f64_from(127));
+    var clamped = f64_clamp(f64_round_ties_away(note), 0, f64_from(127));
     return f64_to(clamped);
 }
 

@@ -42,7 +42,9 @@ for repo in "${SIBLINGS[@]}"; do
         exit 1
     fi
     dest="$OUT/${repo}-${tag}.cyr"
-    if ! curl -sSfL "https://raw.githubusercontent.com/MacCracken/${repo}/${tag}/dist/${repo}.cyr" -o "$dest"; then
+    # GitHub answers 503 now and then. --retry repeats that, not a 404, and waits 1, 2, 4,
+    # 8 and 16 seconds: five tries 2 seconds apart all met a 503 once.
+    if ! curl -sSfL --retry 5 "https://raw.githubusercontent.com/MacCracken/${repo}/${tag}/dist/${repo}.cyr" -o "$dest"; then
         echo "ERROR: cannot fetch dist/${repo}.cyr at ${repo} ${tag}" >&2
         exit 1
     fi

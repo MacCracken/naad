@@ -55,9 +55,8 @@ The one-shot sweep is:
 cyrius audit          # fmt / lint / docs / tests / bench, across the project
 ```
 
-`cyrius audit` must introduce no new findings before you open a pull request. Its
-fmt, lint, test and bench gates are clean; the documentation gate carries a known
-backlog — see [Known gate state](#known-gate-state). The individual gates
+`cyrius audit` must exit 0 before you open a pull request. All its gates are clean,
+the documentation gate among them since 2.1.3. The individual gates
 underneath it, for when you want to run just one:
 
 | Command | What it does |
@@ -78,9 +77,9 @@ suite (this is exactly what CI runs), and `cyrius test tests/<mod>.tcyr` runs on
 file. Use the single-suite form while iterating and the bare form before pushing.
 
 CI (`.github/workflows/ci.yml`) runs a `CHANGELOG.md`-vs-`VERSION` check, then
-`cyrius deps`, `cyrius build`, and `cyrius test`. The remaining gates are local —
-run `cyrius audit` yourself; a green CI is not evidence that fmt, lint, or docs
-are clean.
+`cyrius deps`, `cyrius build` (a warning fails it), the symbol-collision gate, a check
+that `dist/` matches `src/`, `cyrius audit`, `cyrius deny`, `cyrius fuzz` and
+`cyrius test`. `cyrius vet` and `cyrius coverage` are local.
 
 ### `cyrius fmt` rewrites your file in place
 
@@ -104,12 +103,10 @@ resulting diff in its own commit.
 `cyrius hooks install` installs the build-artifact pre-commit hook; use it to keep
 `build/` out of your commits.
 
-### Known gate state
+### Every public function needs a doc comment
 
-As of 2.1.2, `cyrius audit`'s documentation gate reports 8 undocumented public
-functions. That backlog is accepted; do not add to it. Every new public function
-needs a doc comment, and `cyrius doc --check` on the file you touched must not
-report a new one.
+`cyrius audit` fails without one. `cyrius doc --check` on the file you touched says
+which are missing.
 
 ## The parity oracle
 
@@ -162,9 +159,9 @@ before touching `src/`. The rules you will hit immediately:
   `delay_line_read`). The distlib bundle is one flat namespace shared with hisab,
   goonj, sakshi, and the stdlib, so collision avoidance is front-loaded, not
   cleaned up later. Where a bare name is generic enough to collide across
-  libraries, use the `naad_` prefix (`naad_amplitude_to_db`). Note that the
-  collision audit is function-scoped and cannot see top-level `var` collisions —
-  see `tests/bundle.tcyr`.
+  libraries, use the `naad_` prefix (`naad_amplitude_to_db`).
+  `scripts/symbol-collision-check.sh` checks `fn`, `var`, `const`, `struct` and `enum`
+  names, enum members included, and CI runs it.
 - **Modules do not `include` each other.** Each file in `src/` is self-contained;
   the build and test entry points include modules in dependency order (stdlib
   auto-resolves from `cyrius.cyml`; hisab and goonj come in as bundles).

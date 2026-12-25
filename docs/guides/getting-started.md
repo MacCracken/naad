@@ -60,7 +60,7 @@ flock /tmp/naad-build.lock cyrius test
 ## Rendering in blocks
 
 A render loop should call the buffer form, not the per-sample function: `reverb_process_buffer`
-is 2.6x faster than a loop of `reverb_process_sample`, and gives the same bits. Setters
+is about 2.8x faster than a loop of `reverb_process_sample`, and gives the same bits. Setters
 applied between blocks take effect at the next block.
 
 A block form is a second copy of its per-sample path. If you change a per-sample path that

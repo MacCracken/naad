@@ -457,4 +457,4 @@ while (dsi < 8) {
 assert_eq(dsbad, 0, "only partials that have a phase slot sound");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

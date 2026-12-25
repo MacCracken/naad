@@ -913,4 +913,4 @@ while (dui < 200) {
 assert_eq(dubad, 0, "UnisonOscillator_set_stereo_spread re-pans the voices");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

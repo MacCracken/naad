@@ -212,4 +212,4 @@ assert_eq(naad_directivity_gain(NAAD_DIR_FIGURE8, ga_dir, ga_front),
   directivity_gain(directivity_figure8(), ga_dir, ga_front), "figure-8 == goonj");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -683,4 +683,4 @@ while (gs_round < 8) {
 assert_eq(gs_bad, 0, "short blocks after the growth agree with the sample path");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

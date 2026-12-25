@@ -193,4 +193,4 @@ assert(f64_lt(slow_step, fast_step), "a 5x longer smooth time moves less per sam
 assert(f64_gt(slow_step, 0), "but it still moves toward the target");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

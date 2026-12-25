@@ -215,22 +215,17 @@ fn filter_biquad_compute_coefficients(self) {
 
 # ================================================================
 # filter_biquad_process_sample -- Direct Form II Transposed; denormal-flushed.
+# Each field is read where it is used and flush_denormal is `#inline`, so a sample
+# makes no call. _filter_biquad_run below is the same step over a block.
 # ================================================================
 #must_use
 fn filter_biquad_process_sample(self, input) {
-    var b0 = BiquadFilter_b0(self);
-    var b1 = BiquadFilter_b1(self);
-    var b2 = BiquadFilter_b2(self);
-    var a1 = BiquadFilter_a1(self);
-    var a2 = BiquadFilter_a2(self);
-    var z1 = BiquadFilter_z1(self);
-    var z2 = BiquadFilter_z2(self);
-
-    var output = f64_add(f64_mul(b0, input), z1);
-    var new_z1 = flush_denormal(f64_add(f64_sub(f64_mul(b1, input), f64_mul(a1, output)), z2));
-    var new_z2 = flush_denormal(f64_sub(f64_mul(b2, input), f64_mul(a2, output)));
-    BiquadFilter_set_z1(self, new_z1);
-    BiquadFilter_set_z2(self, new_z2);
+    var output = f64_add(f64_mul(BiquadFilter_b0(self), input), BiquadFilter_z1(self));
+    BiquadFilter_set_z1(self, flush_denormal(f64_add(
+          f64_sub(f64_mul(BiquadFilter_b1(self), input), f64_mul(BiquadFilter_a1(self), output)),
+          BiquadFilter_z2(self))));
+    BiquadFilter_set_z2(self, flush_denormal(
+        f64_sub(f64_mul(BiquadFilter_b2(self), input), f64_mul(BiquadFilter_a2(self), output))));
     return output;
 }
 
@@ -282,7 +277,7 @@ fn _filter_biquad_run(self, src, dst, n) {
 # ================================================================
 # filter_biquad_process_buffer -- process a vec of samples in place. The same
 # equations as filter_biquad_process_sample, with the coefficients and state held
-# in locals: accessors are real calls, and the sample form makes nine of them.
+# in locals, so each is read from the struct once a block instead of once a sample.
 # ================================================================
 fn filter_biquad_process_buffer(self, buffer) {
     var n = vec_len(buffer);
@@ -446,8 +441,8 @@ fn filter_svf_process_sample_lowpass(self, input) {
 
 # ================================================================
 # filter_svf_process_buffer_lowpass -- write low-pass output in place. The same
-# equations as _filter_svf_step, with the coefficients and state held in locals
-# to spare the accessor calls per sample.
+# equations as _filter_svf_step, with the coefficients and state held in locals,
+# so each is read from the struct once a block instead of once a sample.
 # ================================================================
 fn filter_svf_process_buffer_lowpass(self, buffer) {
     var n = vec_len(buffer);

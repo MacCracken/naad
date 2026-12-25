@@ -181,4 +181,4 @@ while (dpi < 200) {
 assert_eq(dpbad, 0, "Phaser_set_max_freq");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

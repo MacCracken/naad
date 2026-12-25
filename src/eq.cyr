@@ -279,10 +279,9 @@ fn eq_deesser_process_sample(self, input) {
     var threshold = DeEsser_threshold_db(self);
     if (f64_gt(env_db, threshold) == 1) {
         var reduction_db = f64_neg(f64_sub(env_db, threshold));
-        # Rust's f32::max ignores a NaN on either side, and f64_max would hand back
-        # a NaN limit. The limit only applies by winning this comparison.
-        var limit = DeEsser_max_reduction_db(self);
-        if (f64_gt(limit, reduction_db) == 1) { reduction_db = limit; }
+        # f64_max ignores a NaN on either side, as Rust's f32::max does, so a NaN
+        # limit is no limit.
+        reduction_db = f64_max(reduction_db, DeEsser_max_reduction_db(self));
         return f64_mul(input, naad_db_to_amplitude(reduction_db));
     }
     return input;

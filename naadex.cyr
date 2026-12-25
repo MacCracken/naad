@@ -6,8 +6,8 @@
 # finite (non-NaN, non-Inf); exits 88 (0x58) iff all 256 are — the distinctive "naad ring-3
 # oscillator OK" gate. Mirrors fpex (B4) but exercises a shipping library, not 5 hand-picked ops.
 #
-# Uses the SYS_EXIT bare-call form (NOT naad main's `syscall(60, r)`, which is a no-op on agnos
-# → the auto-EEXIT would drop the exit code). Include preamble mirrors naad/src/main.cyr exactly;
+# Ends in SYS_EXIT, not a literal 60: exit is 0 on agnos and 60 is winsize, so the exit code
+# would be lost. Include preamble mirrors naad/src/main.cyr exactly;
 # built FROM the naad repo root so lib/ + dist/ resolve. Heap via lib/alloc_agnos.cyr (sys_mmap #27).
 include "lib/hisab.cyr"
 include "lib/goonj.cyr"

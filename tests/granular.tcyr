@@ -507,4 +507,4 @@ while (gs_i < 4000) {
 assert_eq(gs_same, 1, "output is bit-identical to an engine that never shared a vec");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -346,4 +346,4 @@ assert_eq(gc_ok, 1, "each centre is the oracle's value to the bit");
 assert_eq(eq_graphic_num_bands(eq_graphic_new(f64_from(8000))), 7, "bands at or above Nyquist are skipped");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

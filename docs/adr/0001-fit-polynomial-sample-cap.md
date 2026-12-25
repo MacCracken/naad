@@ -9,7 +9,7 @@
 > formed and large inputs succeed exactly as they do in Rust. The divergence
 > recorded below no longer exists. The context is kept because it is the
 > measurement that justified 0002 — in particular the reading of the pinned
-> crate that proved Rust succeeds at every `nx`.
+> crate that proved Rust succeeds at every `nx`. ganita closed its side in 1.2.2.
 
 ## Context
 

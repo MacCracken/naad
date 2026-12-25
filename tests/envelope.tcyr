@@ -665,4 +665,4 @@ while (dri < 80) {
 assert_eq(drbad, 0, "CatmullRomEnvelope_set_elapsed_samples(0) replays the curve");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -423,4 +423,4 @@ assert_eq(naad_binaural_new(H_ONE, F64_HALF, B_I64_MAX), B_ERR, "binaural at INT
 assert_gt(naad_binaural_new(H_ONE, F64_HALF, 8000), 0, "control: an ordinary binaural processor builds");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

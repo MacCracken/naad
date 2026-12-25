@@ -1207,4 +1207,4 @@ assert_eq(bf_child(9), 1, "reverb: comb write position below the vec");
 assert_eq(bf_child(10), 1, "reverb: allpass write position below the vec");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

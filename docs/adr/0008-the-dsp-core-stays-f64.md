@@ -52,6 +52,12 @@ should not convert on naad's account.
 - **Neutral** — reopen this if `f32` becomes a return type and ganita gets native f32
   math, and a measured workload shows the bank figures matter more than these. A win
   from eight lanes would need a structure-of-arrays bank, which f64 can use too.
+- **Later (2.3.6, cyrius 6.7.24)** — one of those conditions is met: `f32` is a return type
+  since cyrius 6.7.23. The other two are not. ganita's `sin` and `exp` still go through
+  f64, and no workload has shown the bank figures matter. The scalar comparison, measured
+  again, gives the same answer: f32 saves 6% with one call per sample and nothing in one
+  loop, 27.7 cycles a sample against 27.5. The gap to Rust on that loop went from 4.3 times
+  to 2.3 times.
 
 ## Alternatives considered
 

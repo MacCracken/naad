@@ -363,4 +363,4 @@ assert_eq(vec_get(HiHat_phases(dhh), 0), f64_div(vec_get(HiHat_frequencies(dhh),
   "HiHat_set_sample_rate");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

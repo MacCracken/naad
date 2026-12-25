@@ -426,4 +426,4 @@ assert_eq(naad_fdn_reverb_new(nf_inf, f64_from(8), f64_from(3), F64_ONE, 48000, 
   NAAD_ERR_COMPUTATION, "an infinite dimension is refused");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -562,4 +562,4 @@ assert_eq(osc_phase(pb_emod), f64_div(f64_from(4410), SR44100),
   "a 1-slot buffer consumes exactly one modulator sample");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

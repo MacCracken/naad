@@ -57,9 +57,10 @@ checklist rather than as historical anecdotes:
   fixed a null-pointer dereference in `fit_polynomial`
   (`src/dsp_spectral.cyr`): the stdlib matrix constructor gained failure returns
   where it had previously always yielded a usable header, and the null reached a
-  least-squares call that dereferences it immediately. Reverting the guard makes
-  `tests/dsp_spectral.tcyr` exit 139 (SIGSEGV). A `degree < 0` guard was added
-  on the same path.
+  least-squares call that dereferenced it immediately. A `degree < 0` guard was
+  added on the same path. Until 2.2.0, `tests/dsp_spectral.tcyr` exited 139
+  (SIGSEGV) with both taken out. Since then naad's own solver stands there, and
+  it gives a negative degree the same empty answer with or without the guard.
 
 A third hazard was added by the 2.1.3 sweep:
 
@@ -112,12 +113,10 @@ The memory-safety defect predating all of these is 2.1.0's out-of-bounds read in
 early-return into a scale loop that did a `load64` on a zero-byte allocation
 with a `1/0 = +inf` scale factor.
 
-**Known and deliberately unfixed:** `fit_polynomial` rejects inputs at or above
-about 5 800 samples rather than faulting inside the stdlib's least-squares
-solver, which allocates an `nx × nx` matrix and never checks it. That guard
-closes the deterministic cliff, **not** the allocation-failure path at lower
-`nx` under a memory ceiling — see
-[ADR-0001](docs/adr/0001-fit-polynomial-sample-cap.md).
+`fit_polynomial` has no sample cap since 2.2.0. Before that it rejected inputs of about
+5 800 samples or more, because the stdlib solver behind it allocated an `nx × nx` matrix
+and never checked it. naad carries its own thin QR now, and calls no solver of the
+stdlib's. See [ADR-0002](docs/adr/0002-port-thin-qr-in-tree.md).
 
 What to expect from a report:
 

@@ -529,4 +529,4 @@ assert_eq(physical_wg_new(F64_ONE, F64_HALF, f64_mul(F64_TWO, pcap_near)), NAAD_
   "wg: half period VEC_CAP_MAX-1 needs VEC_CAP_MAX+1 slots -> BUFFER_OVERFLOW");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

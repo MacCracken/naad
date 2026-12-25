@@ -52,7 +52,8 @@ ported.
 - **Spectral** — FFT magnitudes, power spectrum, STFT, chromagram, onset
   detection, autocorrelation pitch detection, B-spline evaluation and
   least-squares polynomial fit. FFT and B-spline come from hisab; the
-  least-squares solver (`ganita_mat_*`) is the stdlib `ganita` leaf, not hisab.
+  least-squares solver is naad's own thin QR
+  ([ADR-0002](docs/adr/0002-port-thin-qr-in-tree.md)).
 
 **Synthesis**
 
@@ -121,7 +122,7 @@ fn main() {
 }
 
 var r = main();
-syscall(60, r);
+syscall(SYS_EXIT, r);
 ```
 
 Public constants and the more generic helper names carry a `NAAD_`/`naad_`
@@ -136,8 +137,9 @@ Non-integer f64 arguments are built with `f64_from` / `f64_div` (or as IEEE-754
 bit patterns, the form the test suites use).
 
 `naadex.cyr` at the repo root is a second worked example: a 440 Hz sine
-oscillator, built as a bare-syscall ring-3 program for agnos (it signals
-success through its exit status, because `syscall(60, …)` is a no-op there).
+oscillator, built as a bare-syscall ring-3 program for agnos, which signals
+success through its exit status. End a program in `SYS_EXIT` rather than in a
+literal 60: agnos has another number for it.
 
 ## Consumption
 
@@ -153,8 +155,8 @@ modules = ["dist/naad.cyr"]
 `dist/naad.cyr` is the 39 library modules concatenated in dependency order,
 with no `include` lines of its own. It **externalizes** its dependencies — hisab
 and goonj are not inlined — so a consumer must pin both in its own manifest at
-the tags naad pins in [`cyrius.cyml`](cyrius.cyml) (sakshi arrives transitively
-via hisab), on **cyrius 6.7.2 or later**. The bundle has no sidecar of its own: since `cyrius distlib` 6.6.18 a
+the tags naad pins in [`cyrius.cyml`](cyrius.cyml) (sakshi comes with them, as a
+stdlib leaf that goonj names), on **cyrius 6.7.23 or later**. The bundle has no sidecar of its own: since `cyrius distlib` 6.6.18 a
 sidecar names only what the fold needs beyond its named deps, and for naad that is
 nothing, because hisab's and goonj's own `# Requires` blocks bring every stdlib leaf.
 
@@ -250,7 +252,7 @@ parallel, serialize them behind a lock file: `flock <lock> cyrius …`.
 - [`docs/guides/getting-started.md`](docs/guides/getting-started.md)
 - [`docs/development/state.md`](docs/development/state.md) — live state
 - [`docs/development/port-audit.md`](docs/development/port-audit.md) — per-module port parity
-- [`docs/development/roadmap.md`](docs/development/roadmap.md) — milestones
+- [`docs/development/roadmap.md`](docs/development/roadmap.md) — open work, in order
 - [`docs/adr/`](docs/adr/) — architecture decision records
 
 ## License

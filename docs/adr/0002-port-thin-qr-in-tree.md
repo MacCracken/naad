@@ -62,9 +62,10 @@ pow. That is a pre-existing last-ulp difference, not something this ADR changes.
 - **Negative** — naad now owns a linear-algebra routine it previously delegated.
   If hisab fixes or improves `least_squares_poly`, naad does not inherit it.
   Mitigated by the port being line-for-line and commented as such.
-- **Neutral** — the upstream bug remains worth filing: `ganita_mat_least_squares`
-  still has no way to report failure, and still forms a square Q. naad is simply
-  no longer exposed to it.
+- **Neutral** — `ganita_mat_least_squares` had no way to report failure when this was
+  decided, and formed a square Q. naad is simply no longer exposed to it. (2.3.6: filed
+  against ganita on the date above and closed in its 1.2.2, which forms no square Q and
+  returns -1 when an allocation is refused.)
 
 ## Alternatives considered
 
@@ -74,9 +75,9 @@ pow. That is a pre-existing last-ulp difference, not something this ADR changes.
 - **Fix `lib/ganita.cyr`.** Rejected again, for the same reason as in ADR-0001:
   `lib/` is vendored and the fix would be reverted by the next `cyrius deps`.
 - **Wait for an upstream ganita fix.** Rejected as a blocker — it is the right
-  long-term outcome and should still be filed, but it gates naad's correctness
-  on another project's release cycle, and naad's own oracle already specifies
-  the algorithm that avoids the problem entirely.
+  long-term outcome, and ganita has had it since 1.2.2, but it gates naad's
+  correctness on another project's release cycle, and naad's own oracle already
+  specifies the algorithm that avoids the problem entirely.
 - **Normal equations (`AᵀA x = Aᵀb`) instead of QR.** Rejected: cheaper, but it
   squares the condition number, which is a genuinely bad trade on a Vandermonde
   — the classic ill-conditioned design. It would also be a second divergence

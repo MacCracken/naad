@@ -69,12 +69,13 @@ still is, for any change to a ported module — "matches what Rust did".
 
 - **Toolchain pin**: `cyrius.cyml [package].cyrius` is the source of truth. Read
   it there — a version number copied into prose goes stale the next bump.
-- **Deps**: hisab (`dist/hisab.cyr` — HVec3/HComplex/fft; the least-squares
-  solver `dsp_spectral` calls is `ganita_mat_least_squares`, which comes from
-  the stdlib `ganita` module in `[deps].stdlib`, not from hisab) and
+- **Deps**: hisab (`dist/hisab.cyr` — HVec3/HComplex/fft) and
   goonj (`dist/goonj.cyr` — the acoustics engine, which pulls sakshi
   transitively) are both **git+tag pinned** in `cyrius.cyml`; the exact resolved
-  commits are recorded in `cyrius.lock`.
+  commits are recorded in `cyrius.lock`. The least-squares solver behind
+  `fit_polynomial` is naad's own since 2.2.0
+  ([ADR-0002](../adr/0002-port-thin-qr-in-tree.md)). At the port it was
+  `ganita_mat_least_squares`, from the stdlib's `ganita`.
 - Build: `cyrius build src/main.cyr build/naad`
 - Test: bare `cyrius test` auto-discovers and runs **every** `tests/**/*.tcyr` —
   that is the single test step CI runs. `cyrius test tests/<mod>.tcyr` runs one

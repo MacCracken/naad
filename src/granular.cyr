@@ -8,7 +8,7 @@
 # functions taking the engine pointer. serde derives/tests are dropped.
 #
 # Requires (from the build/test unit): stdlib alloc/vec + math/ganita
-# (F64_* constants, f64_*), hisab (f64_fmod), error.cyr (naad_is_finite,
+# (F64_* constants, f64_*, f64_fmod), error.cyr (naad_is_finite,
 # naad_vec_copy, NAAD_ERR_*), and dsp_util.cyr (hermite_interpolate,
 # xorshift32_unit_f32, U32_MASK). The module file itself has no `include` lines.
 

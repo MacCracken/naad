@@ -91,6 +91,7 @@ fn noise_next_sample(self) {
 }
 
 # White noise: a single signed PRNG step.
+#inline
 fn noise_white(self) {
     return xorshift32_signed_f32(NoiseGenerator_rng(self));
 }
@@ -103,6 +104,10 @@ fn noise_white(self) {
 # An increment flips the lowest set bit and every bit below it, so changed_bits
 # is an unbroken run of low ones: the loop can stop at the end of the run instead
 # of testing all 16 bits, half of samples needing just one.
+#
+# Each draw is a call to noise_white_noise_sample, not the step inlined. Inlined, a
+# sample of _noise_fill_pink retires fewer instructions and takes longer: 246 cycles
+# against 182, on cyrius 6.7.24 and a Ryzen 7 5800H.
 # ================================================================
 fn noise_pink(self) {
     var counter = (NoiseGenerator_pink_counter(self) + 1) & U32_MASK;
@@ -117,14 +122,14 @@ fn noise_pink(self) {
     var i = 0;
     while (i < NOISE_PINK_OCTAVES && (changed_bits >> i) != 0) {
         running_sum = f64_sub(running_sum, vec_get(octaves, i));
-        var new_val = xorshift32_signed_f32(rng);
+        var new_val = noise_white_noise_sample(rng);
         vec_set(octaves, i, new_val);
         running_sum = f64_add(running_sum, new_val);
         i = i + 1;
     }
     NoiseGenerator_set_pink_running_sum(self, running_sum);
 
-    var white = xorshift32_signed_f32(rng);
+    var white = noise_white_noise_sample(rng);
     return f64_div(f64_add(running_sum, white), NOISE_PINK_SCALE);
 }
 
@@ -157,12 +162,12 @@ fn _noise_fill_pink(self, data, n) {
         while (o < NOISE_PINK_OCTAVES && (changed_bits >> o) != 0) {
             var slot = octaves + o * 8;
             running_sum = f64_sub(running_sum, load64(slot));
-            var new_val = xorshift32_signed_f32(rng);
+            var new_val = noise_white_noise_sample(rng);
             store64(slot, new_val);
             running_sum = f64_add(running_sum, new_val);
             o = o + 1;
         }
-        var white = xorshift32_signed_f32(rng);
+        var white = noise_white_noise_sample(rng);
         store64(data + i * 8, f64_div(f64_add(running_sum, white), NOISE_PINK_SCALE));
         i = i + 1;
     }
@@ -218,7 +223,8 @@ fn noise_fill_buffer(self, buffer) {
 
 # ================================================================
 # noise_white_noise_sample -- stateless convenience: one signed white sample
-# from a PRNG state slot (`&mut u32` -> pointer to a 64-bit slot).
+# from a PRNG state slot (`&mut u32` -> pointer to a 64-bit slot). Not `#inline`:
+# the pink loops draw through it, see noise_pink.
 # ================================================================
 #must_use
 fn noise_white_noise_sample(seed) {

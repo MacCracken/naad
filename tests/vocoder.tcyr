@@ -296,4 +296,4 @@ assert_eq(vocoder_new(4, f64_from(200), f64_from(8000), 0), NAAD_ERR_INVALID_SAM
   "the sample rate is still checked first");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

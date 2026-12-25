@@ -72,4 +72,4 @@ vec_push(rc_one, F64_TWO);
 assert_eq(_naad_ring_convolve(rc_one, 0, vec_new()), 0, "an empty IR sums to +0.0");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

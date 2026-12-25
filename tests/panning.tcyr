@@ -122,4 +122,4 @@ panning_pan_buffer(pb_a, F64_ONE, PAN_LAW_LINEAR, pb_a, pb_b);
 assert_eq(vec_get(pb_b, 0), F64_ONE, "right reads the sample before left overwrites it");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

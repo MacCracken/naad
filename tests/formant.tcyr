@@ -323,4 +323,4 @@ assert_eq(formant_synth_apply_params(dfs, formant_vowel_formants(VOWEL_E)), NAAD
   "control: a real table applies");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

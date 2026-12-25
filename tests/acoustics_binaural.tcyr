@@ -361,4 +361,4 @@ while (na_i < 200) {
 assert_eq(alloc_used() - na_before, 0, "process_buffer allocates nothing per block");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -29,8 +29,11 @@ jobs:
           set -e
           CYRIUS_VERSION="$(grep '^cyrius = ' cyrius.cyml | head -1 | sed 's/cyrius = "\(.*\)"/\1/')"
           echo "Installing Cyrius $CYRIUS_VERSION"
-          curl -sSf https://raw.githubusercontent.com/MacCracken/cyrius/main/scripts/install.sh | \
-            CYRIUS_VERSION="$CYRIUS_VERSION" sh
+          # Download, then run. In `curl … | sh` a failed download is an empty script, which
+          # succeeds, and the next step finds no `cyrius`.
+          curl -sSf --retry 5 --retry-all-errors -o "$RUNNER_TEMP/install.sh" \
+            https://raw.githubusercontent.com/MacCracken/cyrius/main/scripts/install.sh
+          CYRIUS_VERSION="$CYRIUS_VERSION" sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
       - name: Changelog entry matches VERSION
@@ -55,9 +58,17 @@ jobs:
         run: cyrius deps
 
       - name: Build
+        # A warning fails the step. The build prints none, and one kind matters
+        # that no test can see: `#inline ignored` puts back the calls 2.3.6 took
+        # out of the per-sample paths. pipefail, or tee's status is the pipeline's.
         run: |
+          set -o pipefail
           mkdir -p build
-          cyrius build src/main.cyr build/${{ github.event.repository.name }}
+          cyrius build src/main.cyr build/${{ github.event.repository.name }} 2>&1 | tee build/build.log
+          if grep -n 'warning:' build/build.log; then
+            echo "The build must print no warnings."
+            exit 1
+          fi
 
       - name: Symbol-collision gate
         # Cyrius has ONE FLAT NAMESPACE once distlib bundles are concatenated by
@@ -108,8 +119,8 @@ jobs:
 
       - name: Test
         # Bare `cyrius test` auto-discovers and runs every tests/**/*.tcyr
-        # (recursively since 6.5.11; shallow but still automatic before that) —
-        # 38 suites here. This avoids the old `cyrius test src/test.cyr` form,
-        # which hard-failed when the stub didn't exist and never exercised the
-        # per-module suites. Run one suite by path: `cyrius test tests/<mod>.tcyr`.
+        # (recursively since 6.5.11; shallow but still automatic before that).
+        # This avoids the old `cyrius test src/test.cyr` form, which hard-failed
+        # when the stub didn't exist and never exercised the per-module suites.
+        # Run one suite by path: `cyrius test tests/<mod>.tcyr`.
         run: cyrius test

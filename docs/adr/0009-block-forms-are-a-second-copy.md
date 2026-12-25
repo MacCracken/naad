@@ -73,6 +73,11 @@ rules forbid all of them. A buffer that *is* the input, the same vec, remains su
   slower to read than a `while` around a call.
 - **Neutral** — consumers have to call the forms: a render loop written per sample gains
   nothing. The per-sample paths did not get faster.
+- **Later (2.3.6)** — they have since. Accessors cost a plain load or store from cyrius
+  6.7.23, and 2.3.6 inlines the small steps of the biquad and the white noise. The rule
+  above holds, and so do the bits. The forms still pay: in cycles on cyrius 6.7.24, reverb
+  2.8 times, comb 3.5 times, delay allpass 2.7 times, a four-band eq 1.7 times, and the
+  biquad 1.2 times.
 
 ## Alternatives considered
 

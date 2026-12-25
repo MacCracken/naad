@@ -644,4 +644,4 @@ bs_sink = _bspline_eval_1d_into(8, bs_cp4, T_0_25, bs_knots, bs_work);
 assert_eq(bs_sink, SPEC_NAN, "too few control points -> None");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

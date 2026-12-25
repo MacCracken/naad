@@ -410,5 +410,38 @@ assert_eq(BiquadFilter_z2(bp_b), BiquadFilter_z2(bp_a), "biquad buffer hands bac
 assert_eq(StateVariableFilter_ic1eq(sp_b), StateVariableFilter_ic1eq(sp_a), "svf buffer hands back ic1eq");
 assert_eq(StateVariableFilter_ic2eq(sp_b), StateVariableFilter_ic2eq(sp_a), "svf buffer hands back ic2eq");
 
+# ================================================================
+test_group("biquad per-sample output, to the bit");
+# The expected bits were worked out outside Cyrius, in IEEE doubles, from the Direct
+# Form II Transposed equations.
+var ex = filter_biquad_new(NAAD_FILTER_LOWPASS, f64_from(SR), f64_from(FREQ_1K), C0_707);
+BiquadFilter_set_b0(ex, 0x3FD3333333333333);   # 0.3
+BiquadFilter_set_b1(ex, 0xBFE199999999999A);   # -0.55
+BiquadFilter_set_b2(ex, 0x3FD0000000000000);   # 0.25
+BiquadFilter_set_a1(ex, 0xBFF199999999999A);   # -1.1
+BiquadFilter_set_a2(ex, 0x3FDCCCCCCCCCCCCD);   # 0.45
+assert_eq(filter_biquad_process_sample(ex, F64_ONE), 0x3FD3333333333333, "y0 for x = 1");
+assert_eq(filter_biquad_process_sample(ex, 0xBFE6666666666666), 0xBFDB851EB851EB86, "y1 for x = -0.7");
+assert_eq(filter_biquad_process_sample(ex, 0x3FD51EB851EB851F), 0x3FC020C49BA5E351, "y2 for x = 0.33");
+assert_eq(filter_biquad_process_sample(ex, 0), 0xBF98FC504816F018, "y3 for x = 0");
+assert_eq(filter_biquad_process_sample(ex, 0x3F50624DD2F1A9FC), 0xBF483F91E646F270, "y4 for x = 0.001");
+assert_eq(filter_biquad_process_sample(ex, 0xC004000000000000), 0xBFE7B139C94F69CB, "y5 for x = -2.5");
+assert_eq(BiquadFilter_z1(ex), 0x3FE1F5071319B837, "z1 after six samples");
+assert_eq(BiquadFilter_z2(ex), 0xBFD2AD4BFE0553FC, "z2 after six samples");
+# Each state is flushed on its own: with x = 0 and z1 = 0 the output is 0, so z1 takes
+# z2 and z2 takes 0. A z2 one ulp under 2^-126 goes, 2^-126 itself stays.
+BiquadFilter_set_z1(ex, 0);
+BiquadFilter_set_z2(ex, 0x380FFFFFFFFFFFFF);
+assert_eq(filter_biquad_process_sample(ex, 0), 0, "silence in, silence out");
+assert_eq(BiquadFilter_z1(ex), 0, "z1 under 2^-126 is flushed");
+BiquadFilter_set_z2(ex, 0x3810000000000000);
+assert_eq(filter_biquad_process_sample(ex, 0), 0, "still silent");
+assert_eq(BiquadFilter_z1(ex), 0x3810000000000000, "z1 of 2^-126 is kept");
+# z2 = b2 * x - a2 * y, with b2 = 0.25, y = 0 and x = 2^-125: 2^-127 is flushed.
+BiquadFilter_set_b0(ex, 0);
+BiquadFilter_set_z1(ex, 0);
+assert_eq(filter_biquad_process_sample(ex, 0x3820000000000000), 0, "b0 = 0 passes nothing");
+assert_eq(BiquadFilter_z2(ex), 0, "z2 under 2^-126 is flushed");
+assert_eq(BiquadFilter_z1(ex), 0xB81199999999999A, "z1 of -0.55 * 2^-125 is kept");
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

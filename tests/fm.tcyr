@@ -851,4 +851,4 @@ while (dfi < 200) {
 assert_eq(dfbad, 0, "FmOperator_set_frequency reaches the next sample");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

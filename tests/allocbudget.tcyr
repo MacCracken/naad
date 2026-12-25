@@ -270,4 +270,4 @@ while (ab_i < 1000) {
 assert(alloc_used() - ab_b16 < 1024, "formant_synth_morph allocates nothing per call");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

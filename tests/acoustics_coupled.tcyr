@@ -171,4 +171,4 @@ assert_eq(naad_is_err(naad_coupled_build_room(room_dims(f64_from(5), f64_from(4)
   "all-positive dimensions still build");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

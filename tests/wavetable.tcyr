@@ -521,4 +521,4 @@ Wavetable_set_samples(vec_get(MorphWavetable_tables(dwm), 0), dwshort);
 assert_eq(wavetable_morph_next_sample(dwm), F64_ONE, "the read stays inside the 2-sample table");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

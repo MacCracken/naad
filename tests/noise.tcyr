@@ -223,4 +223,4 @@ assert_eq(pink_rng_steps(0xFFFF), 17, "a run past bit 15 stops at the 16 octaves
 assert_eq(pink_rng_steps(0xFFFFFFFF), 17, "the u32 wrap flips every bit and re-rolls 16 octaves");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

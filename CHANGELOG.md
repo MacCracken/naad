@@ -5,6 +5,123 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.6] - cyrius 6.7.24, and a filter and noise that cost less one sample at a time
+
+Dependency release, plus the issue svara filed against 2.3.5 and a table that an allocation
+scope could take from under the compressor. `cyrius` 6.7.18 -> **6.7.24**,
+`hisab` 3.5.0 -> **3.6.0**, `goonj` 2.3.2 -> **2.4.0**, with ganita 1.5.1 and sakshi 2.7.1
+from the toolchain. **Consumers need cyrius 6.7.23 or later**; it was 6.7.2. No public name
+or signature changes. On valid input, hisab 3.6.0 moves the last digits of some results, the
+new toolchain moves others on aarch64 and none on x86_64, and naad's own change moves none.
+Suite: **42 suites / 3,537 assertions**.
+
+### Changed
+
+- **The consumer floor is cyrius 6.7.23.** hisab 3.6.0 has functions that return `f32`, which
+  older compilers refuse. Measured with a from-scratch consumer: 6.7.23 and 6.7.24 build, run
+  and pass the bundle suite, and 6.7.2, 6.7.18, 6.7.21 and 6.7.22 stop at a compile error.
+  To take 2.3.6, move `cyrius`, hisab 3.6.0 and goonj 2.4.0 in the same step.
+- **`filter_biquad_process_sample` and `noise_next_sample` cost less a sample**
+  ([issue](docs/development/issues/archived/2026-11-16-per-sample-biquad-and-noise-cost-more-than-their-block-loops.md)).
+  svara calls both inside a feedback loop, where a block form cannot run. Instructions a
+  sample on x86_64, by the issue's script, which exits 0 now:
+
+  | Call | 2.3.5, cyrius 6.7.18 | 2.3.5, cyrius 6.7.24 | 2.3.6 | its block form, 2.3.6 |
+  |---|---:|---:|---:|---:|
+  | `filter_biquad_process_sample` | 335.0 | 170.0 | 128.0 | 101.1 |
+  | `noise_next_sample`, white | 240.0 | 148.0 | 122.0 | 85.1 |
+
+  The compiler's part is that a derived accessor costs a plain load or store since 6.7.23.
+  naad's part is that the denormal flush, the PRNG step and `noise_white` are inlined, and the
+  biquad keeps no locals it does not need. In cycles, the biquad takes 0.73 of what the same
+  toolchain gave without naad's part, white noise 0.61, and a four-band eq 0.77.
+- **All 49 paths measured are faster**, most of it from the new toolchain. 2.3.6 on cyrius
+  6.7.24 takes about 0.4 to 0.9 of the cycles 2.3.5 took on 6.7.18, on a Ryzen 7 5800H. The
+  table for `tests/hotpath.bcyr` is in [`state.md`](docs/development/state.md).
+- **Results that moved, and by how much.** 2.3.5 with its own pins against 2.3.6: 1,902,193
+  values over 1,425 streams on each of x86_64 and aarch64, the second under qemu. The numbers
+  are the largest move found in each row, as a part of its stream's peak. They are not limits:
+  other input can move further. The DCT's come from a run of their own, 2,000 random sets of
+  amplitudes from 0 to 1 at each count from 2 partials to 64, the most a synth holds.
+
+  | Result | Moved by | x86_64 | aarch64 |
+  |---|---|---:|---:|
+  | additive DCT compress and restore | hisab 3.6.0 | 1.0e-14 | 1.0e-14 |
+  | FFT magnitudes, power spectra, STFT and the convolution block path, where the transform has 2,048 points or more | hisab 3.6.0 | 4.5e-16 | 4.5e-16 |
+  | vocoder | `f64_exp` | none | 2.3e-14 |
+  | compressor, limiter and gate | `f64_exp` | none | 3.1e-15 |
+  | binaural, and grains with the Gaussian window | `f64_exp` | none | 3.3e-16 |
+
+  The DCT moves most at 38 partials, and that move is an error of hisab 3.5.0 going away.
+  Compressed with every coefficient kept and then restored, the amplitudes there missed what
+  went in by up to 1.0e-14. They miss it by up to 1.0e-15 now.
+
+  **On aarch64, `f64_exp` is another algorithm since cyrius 6.7.21.** The last bit differs for
+  1,936 of 20,000 arguments from -10 to 10, and 19,980 of the results are correctly rounded
+  now, where 18,046 were. On x86_64 it is the same as before. The de-esser, the drums and the
+  smoother take coefficients from it too. None of their streams moved here, but they can at
+  other settings: 13 of 4,000 de-esser coefficients did.
+
+  When a hostile parameter is NaN, the NaN that comes out can have another sign or payload.
+- The de-esser's reduction limit is `f64_max` again. It was a comparison written out because
+  `f64_max` passed a NaN through, and since cyrius 6.7.21 it takes the other operand.
+  `tuning_freq_to_midi` rounds with the stdlib's `f64_round_ties_away`, and the private copy is
+  gone. Neither moves a value.
+- **CI fails on a build warning.** The build prints none, and one kind matters that no test can
+  see: `#inline ignored`, which would bring the calls back.
+- `scripts/fetch-sibling-bundles.sh` retries a failed bundle download, up to 5 times over half
+  a minute. GitHub answers 503 now and then, and one was enough to fail the collision gate.
+- Both workflows download the cyrius installer first and then run it. Piped into `sh`, a failed
+  download was an empty script that succeeded, and the job stopped a step later without
+  `cyrius`.
+- The LICENSE notice now says version 3 only, as the manifest and README always did.
+
+### Fixed
+
+- **The compressor could read memory that was no longer the library's.** The table behind
+  `db_to_amplitude_lut`, which the compressor reads on every sample, was a block from
+  `alloc`, taken at the first use and kept in a global. Since cyrius 6.7.19 a program can put
+  every `alloc` into a scope with `alloc_push` and reset it. With the first use inside such a
+  scope, the reset gave the block to the next allocation and the gain came from whatever was
+  written there: in the test, -6 dB gave 1,188.7 where it had given 0.501. The table is
+  static storage now. A program that opens no scope gets the same bits as before, for one
+  instruction more a lookup on x86_64.
+- **The smoke program, tests, fuzz harness, benchmarks and the README's example end with
+  `SYS_EXIT`.** They ended with `syscall(60, ...)`, which is Linux's number. agnos has another
+  call there, so the program went on past it, and one that calls `main()` itself ran it a
+  second time. The smoke program printed its line twice. A failure still came through where it
+  was tried, under mirshi: the smoke program made to return 1, and a suite with three failing
+  assertions.
+- **Documents that had fallen behind.** `SECURITY.md` still listed a sample cap on
+  `fit_polynomial` that 2.2.0 removed. The README, the manifest and the port record still
+  credited the least-squares fit to ganita, and ADR-0002 still called ganita's fault unfiled,
+  where ganita closed it in its 1.2.2. `SECURITY.md` also said that `tests/dsp_spectral.tcyr`
+  crashes without the negative-degree guard, which stopped being so in 2.2.0.
+  `CONTRIBUTING.md` described a documentation backlog closed in 2.1.3 and a CI from before
+  2.2.0.
+
+### Verified
+
+- **naad's change moves no bits.** 1,778,176 values over 1,276 streams are identical with and
+  without it, on the same toolchain and dependencies, on x86_64 and on aarch64. On x86_64,
+  2,946 hostile cases give the same exit code and output. They ran before the table moved, and
+  326,984 values from the table and the compressor, identical, were compared after it.
+  `tests/buffer_forms.tcyr` still finds each block form identical to its per-sample path.
+- **svara 3.14.0 is byte-identical against the new bundle** on x86_64: 558,719 values and its
+  JSON. Its 638 hostile cases give the same results too, but for 3 at a 3 GHz rate that ran
+  into the sweep's time limit with both bundles. Its probes retire 0.976 to 1.000 of the
+  instructions they did against the released bundle on the same toolchain, and their cycles
+  stay within the noise.
+- **39 new assertions.** 32 hold values calculated outside naad: the xorshift stream and its
+  two float forms, the biquad's output and state bits, and the flush at both sides of the
+  denormal line. 7 hold the dB table across a scope's reset, with its answers at -6 and
+  -40 dB calculated outside too. With the table back on the heap, both answers after the
+  reset are wrong and the suite fails.
+- **All 42 suites pass on aarch64** under qemu, 3,537 assertions, and the smoke binary runs
+  there. For agnos it builds and runs under mirshi, where `dsp_util` and `dynamics` pass.
+- `cyrius audit` exits 0, and `cyrius deny`, `cyrius fuzz` (1,586 checks), the collision gate
+  against the 15 siblings and `cyrius deps --locked` all pass.
+
 ## [2.3.5] - A refused allocation stops in the constructor, everywhere
 
 Fixes what 2.3.4 found and listed under *Known*: constructors that kept an allocation

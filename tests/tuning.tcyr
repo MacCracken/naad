@@ -170,19 +170,19 @@ test_group("freq_to_midi rounds a tie away from zero");
 # The rule itself, on exact inputs. Rust's `round` sends every .5 away from
 # zero; the even results are the ones a ties-to-even rounder gets wrong.
 fn half_up(n) { return f64_add(f64_from(n), F64_HALF); }
-assert_eq(_tuning_round(half_up(60)), f64_from(61), "60.5 -> 61");
-assert_eq(_tuning_round(half_up(61)), f64_from(62), "61.5 -> 62");
-assert_eq(_tuning_round(half_up(0)), f64_from(1), "0.5 -> 1");
-assert_eq(_tuning_round(half_up(2)), f64_from(3), "2.5 -> 3");
-assert_eq(_tuning_round(f64_neg(half_up(0))), f64_neg(f64_from(1)), "-0.5 -> -1");
-assert_eq(_tuning_round(f64_neg(half_up(2))), f64_neg(f64_from(3)), "-2.5 -> -3");
+assert_eq(f64_round_ties_away(half_up(60)), f64_from(61), "60.5 -> 61");
+assert_eq(f64_round_ties_away(half_up(61)), f64_from(62), "61.5 -> 62");
+assert_eq(f64_round_ties_away(half_up(0)), f64_from(1), "0.5 -> 1");
+assert_eq(f64_round_ties_away(half_up(2)), f64_from(3), "2.5 -> 3");
+assert_eq(f64_round_ties_away(f64_neg(half_up(0))), f64_neg(f64_from(1)), "-0.5 -> -1");
+assert_eq(f64_round_ties_away(f64_neg(half_up(2))), f64_neg(f64_from(3)), "-2.5 -> -3");
 # One ulp under a tie stays down, which `floor(x + 0.5)` gets wrong at 0.5.
-assert_eq(_tuning_round(F64_HALF - 1), 0, "largest double below 0.5 -> 0");
-assert_eq(_tuning_round(half_up(60) - 1), f64_from(60), "one ulp below 60.5 -> 60");
-assert_eq(_tuning_round(f64_from(60)), f64_from(60), "an integer is unchanged");
-assert_eq(_tuning_round(0x8000000000000000), 0x8000000000000000, "-0.0 keeps its sign");
-assert_eq(naad_is_finite(_tuning_round(0x7FF8000000000000)), 0, "NaN stays NaN");
-assert_eq(_tuning_round(0x7FF0000000000000), 0x7FF0000000000000, "+inf stays +inf");
+assert_eq(f64_round_ties_away(F64_HALF - 1), 0, "largest double below 0.5 -> 0");
+assert_eq(f64_round_ties_away(half_up(60) - 1), f64_from(60), "one ulp below 60.5 -> 60");
+assert_eq(f64_round_ties_away(f64_from(60)), f64_from(60), "an integer is unchanged");
+assert_eq(f64_round_ties_away(0x8000000000000000), 0x8000000000000000, "-0.0 keeps its sign");
+assert_eq(naad_is_finite(f64_round_ties_away(0x7FF8000000000000)), 0, "NaN stays NaN");
+assert_eq(f64_round_ties_away(0x7FF0000000000000), 0x7FF0000000000000, "+inf stays +inf");
 
 # End to end. Each even note k is searched for a frequency whose fractional MIDI
 # value is exactly k + 0.5 under this target's own ln, so the test does not pin
@@ -249,4 +249,4 @@ store8(dtn, 'B');
 assert_eq(load8(TuningTable_name(dtt)), 'A', "a later write to the caller's buffer does not reach the table");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

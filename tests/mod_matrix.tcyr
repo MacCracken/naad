@@ -347,4 +347,4 @@ assert_eq(ModRouting_source(mod_matrix_routing_mut(drm, 0)), 1, "slot 0 kept its
 assert_eq(ModRouting_source(mod_matrix_routing_mut(drm, 3)), 4, "slot 3 is the new routing");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

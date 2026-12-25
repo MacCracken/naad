@@ -8,6 +8,20 @@
 `VERSION` at the repo root is the source of truth for the current number. The
 entries below are the release record.
 
+**2.3.6** — cyrius 6.7.18 -> **6.7.24**, hisab 3.5.0 -> **3.6.0**, goonj 2.3.2 ->
+**2.4.0**, ganita 1.5.1 and sakshi 2.7.1 with the toolchain. **cyrius 6.7.23 is now the
+floor for consumers**, measured, because hisab 3.6.0 returns `f32`. On x86_64, one sample
+of the biquad takes 128 instructions where it took 335, and one of white noise 122 where it
+took 240, which closes the issue svara filed against the per-sample paths. All 49 paths
+measured there take fewer cycles than 2.3.5 on 6.7.18. The last digits of some results move,
+none by naad's own change. hisab 3.6.0 moves the additive DCT and every transform of 2,048
+points and up. The largest move found is 1.0e-14 of a stream's peak, in the DCT at 38
+partials. On aarch64 alone, cyrius's new `f64_exp` moves the vocoder, compressor, limiter,
+gate, binaural and Gaussian grains, and the largest move found is 2.3e-14, in the vocoder.
+Neither is a limit. The dB table behind the compressor is static storage now: as a heap block
+kept in a global, it was lost when an allocation scope opened before its first use was reset.
+CI now fails on a build warning. Suite: **42 suites / 3537 assertions**.
+
 **2.3.5** — a refused allocation now stops in the constructor that made the request,
 everywhere outside ADR-0010's list. Five constructors kept an allocation without touching
 it, so a refusal built an object that stopped at the null page on first use:
@@ -315,7 +329,7 @@ coeffs) and per-sample heap allocations eliminated on 4 hot buffer paths
   `cyrius distlib`, and diff `lib/` against `~/.cyrius/versions/<pin>/lib`.
 - Build: `cyrius build src/main.cyr build/naad`
 - Test **everything**: bare `cyrius test` auto-discovers and runs every
-  `tests/**/*.tcyr` (measured: 42 suites at 2.3.4). This is the only test step in
+  `tests/**/*.tcyr` (measured: 42 suites at 2.3.6). This is the only test step in
   `.github/workflows/ci.yml`.
 - Test **one** suite: `cyrius test tests/<mod>.tcyr`. Both forms are real.
 - **`cyrius fmt <file>.cyr` rewrites the file in place** and prints nothing.
@@ -338,27 +352,23 @@ consumed.
 
 - **hisab** — `[deps.hisab]` in `cyrius.cyml`, git+tag, `modules =
   ["dist/hisab.cyr"]`. The symbols `src/` actually calls are `hvec3_new` /
-  `HVec3_x`, `num_fft` / `num_ifft`, `num_dct` / `num_idct`, `calc_bspline` and
-  `f64_fmod`. (The `ganita_mat_*` least-squares path
-  `dsp_spectral` leans on is *not* hisab's — `ganita` is a stdlib leaf in
-  `[deps].stdlib`; `lib/hisab.cyr` defines no `ganita_mat_*`.)
+  `HVec3_x`, `num_fft` / `num_ifft`, `num_dct` / `num_idct` and `calc_bspline`.
+  (`f64_fmod` is the stdlib's, from `lib/math.cyr`, since hisab 3.6.0. The least-squares
+  solver behind `fit_polynomial` is naad's own thin QR since 2.2.0, ADR-0002. From
+  `ganita` naad calls only `f64_pow`, `f64_tan` and `f64_tanh`.)
 - **goonj** — `[deps.goonj]` in `cyrius.cyml`, git+tag, `modules =
   ["dist/goonj.cyr"]`. Acoustics engine consumed by the `acoustics_*` wrapper
   modules. Live and wired — it is *not* commented out.
-- **sakshi** — not declared directly. It is a stdlib leaf (2.5.10) that goonj's
+- **sakshi** — not declared directly. It is a stdlib leaf (2.7.1) that goonj's
   `dist/goonj.deps` sidecar names, as it does `simd`. Through 2.3.3 it was a package hisab
   declared, with a commit row in `cyrius.lock`; hisab 3.4.2 dropped that. The vendored
   `lib/sakshi.cyr` is the same bytes either way, and byte-identical to the snapshot's.
-- **goonj 2.3.2 needs hisab >= 3.4.2** (its BVH query calls `hisab_alloc_scope`). naad's own
-  bundle does not: the 2.3.4 bundle builds and passes `tests/bundle.tcyr` against hisab
-  3.4.1 and goonj 2.3.1 as well.
-- **Consumer floor: cyrius 6.7.2.** sakshi declares its syscall numbers `const`, and goonj
-  pulls sakshi in. Measured at 2.3.1 with a from-scratch consumer: 6.7.2, 6.7.3, 6.7.9 and
-  6.7.18 build and run, and 6.7.1 fails at compile time. Re-measured at 2.3.4 with hisab
-  3.5.0 and goonj 2.3.2: 6.7.2, 6.7.9 and 6.7.17 build, run and pass the bundle suite, and
-  6.7.1 fails at compile time, on naad's own stack arrays sized by `sizeof`
-  (`var s[sizeof(BFormatSample)]` in ambisonics, `var res[sizeof(BinauralStereo)]` in
-  binaural), which 6.7.1 accepts only from an enum constant.
+- **goonj needs hisab >= 3.4.2 since its 2.3.2** (its BVH query calls `hisab_alloc_scope`).
+- **Consumer floor: cyrius 6.7.23.** hisab 3.6.0 has functions that return `f32`, which
+  6.7.22 and older refuse (`type 'f32' cannot be a fn return type`). Measured at 2.3.6 with
+  a from-scratch consumer, hisab 3.6.0 and goonj 2.4.0: 6.7.23 and 6.7.24 build, run and
+  pass the bundle suite; 6.7.2, 6.7.18, 6.7.21 and 6.7.22 fail at compile time. The floor
+  was 6.7.2 from 2.3.0 through 2.3.5.
 - **A refused allocation is fail-stop**, with five exceptions that report it:
   `noise_new`, `filter_biquad_with_gain`, `filter_svf_new`, `modulation_lfo_new` and
   `naad_vec_zeros`. ADR-0006 and ADR-0010. Since 2.3.5 the stop is in the constructor that
@@ -448,19 +458,21 @@ Consequences for the port review:
 
 ## Consumers
 
-Six repos declare naad, all on older pins. Measured against 2.3.2 in scratch copies, with
-no failure tracing to naad: dhvani, garjan and ghurni pass as they are, svara needs one
-line, and nidhi and prani each have a failure of their own. The table is in
-[`roadmap.md`](roadmap.md) under *Downstream*.
+Eight repos declare naad, and all pin 2.3.5 (2026-12-24): dhvani, garjan, ghurni, svara,
+nidhi and prani, which are on cyrius 6.7.18, and hoosh and vansh, which take it for svara and
+are on 6.7.24. Taking 2.3.6 means hisab 3.6.0, goonj 2.4.0 and cyrius 6.7.23 or later in the
+same step. No public name or signature moved, and svara 3.14.0's sweep is byte-identical
+against the 2.3.6 bundle on x86_64, over 558,719 values and its JSON. The consumers' own
+suites were not run against it.
 
 ## Port progress
 
 Per-module parity tracked in [`port-audit.md`](port-audit.md). Summary:
 
-**41 / 41 modules ported — PORT COMPLETE** · **3365 assertions green across 41
-suites**, covering **all 452 public fns** (0 untested; 65 `_`-prefixed internal
+**41 / 41 modules ported — PORT COMPLETE** · **3537 assertions green across 42
+suites**, covering **all 452 public fns** (0 untested; 67 `_`-prefixed internal
 helpers are exercised through their public callers) · `dist/naad.cyr` bundle assembled and collision-audited to zero across
-all **837** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
+all **841** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
 hisab, goonj, sakshi, abaco and the whole pinned stdlib. The audit was fn-scoped
 through 2.1.2, which is how the `ERR_*` `var` collision survived three releases;
 `scripts/symbol-collision-check.sh` now enforces the wider scope in CI.
@@ -480,8 +492,8 @@ cyrius test 2>&1 | grep -oP '^\d+(?= passed, \d+ failed \()' \
   | awk '{s+=$1} END {print "assertions:", s, "suites:", NR}'
 ```
 
-Note the collision audit is **fn-scoped** and provably cannot see top-level
-`var` collisions — see [In flight](#in-flight).
+The collision gate reads `fn`, `var`, `const`, `struct` and `enum` names, enum members
+included, and CI runs it against the newest tag of 15 siblings.
 
 | Layer | Modules | Status |
 |-------|---------|--------|
@@ -526,32 +538,34 @@ in the suite may define `alloc`: cycc keeps the last definition for the whole un
 `tests/hotpath.bcyr`, via `cyrius bench` (also run by `cyrius audit`). **These
 numbers are host- and boot-dependent** — the harness measures the timer floor
 per run and subtracts it per sample, and that floor moves with the clocksource.
-Re-run rather than comparing against a transcribed figure. Most recent local
-run (hpet clocksource, floor ≈ 1.2–1.4 µs per clock read):
+Re-run rather than comparing against a transcribed figure. Most recent local run: 2.3.5 on
+cyrius 6.7.18 and 2.3.6 on cyrius 6.7.24, alternated, best of 30, on a Ryzen 7 5800H that
+was busy with other work. The nanoseconds are higher than on an idle machine, so read the
+last column.
 
-| Path | Per call |
-|------|----------|
-| `osc_next_sample` (sine) | 50 ns |
-| `filter_svf` lowpass | 24 ns |
-| `filter_biquad` lowpass | 22 ns |
-| `envelope_adsr` `next_value` | 11 ns |
-| `noise` pink (Voss-McCartney) | 70 ns |
-| `unison` (5 voices) | 170 ns |
-| `subtractive` voice | 90 ns |
-| `additive` (8 partials) | 401 ns |
-| `reverb` | 593 ns |
-| `moog` ladder | 1.8 µs |
+| Path | 2.3.5 | 2.3.6 | Ratio |
+|------|------:|------:|------:|
+| `osc_next_sample` (sine) | 91 ns | 52 ns | 0.57 |
+| `filter_svf` lowpass | 48 ns | 25 ns | 0.52 |
+| `filter_biquad` lowpass | 45 ns | 17 ns | 0.38 |
+| `envelope_adsr` `next_value` | 25 ns | 13 ns | 0.52 |
+| `noise` pink (Voss-McCartney) | 156 ns | 85 ns | 0.55 |
+| `unison` (5 voices) | 371 ns | 258 ns | 0.70 |
+| `subtractive` voice | 212 ns | 97 ns | 0.46 |
+| `additive` (8 partials) | 865 ns | 475 ns | 0.55 |
+| `reverb` | 1.46 µs | 0.80 µs | 0.55 |
+| `moog` ladder | 3.28 µs | 1.88 µs | 0.57 |
 
-The block rows are per call, on 256 samples. The biquad row includes refilling the block.
+The block rows are per block of 256 samples. The biquad row includes refilling the block.
 
-| Path | Per block | Per sample |
-|------|-----------|------------|
-| biquad | 5.3 µs | 21 ns |
-| osc (sine) | 10.0 µs | 39 ns |
-| unison (5 voices) | 25.4 µs | 99 ns |
-| additive (8 partials) | 86.6 µs | 338 ns |
-| reverb | 60.2 µs | 235 ns |
-| vocoder (16 bands) | 133.9 µs | 523 ns |
+| Path | 2.3.5 | 2.3.6 | Ratio | 2.3.6, per sample |
+|------|------:|------:|------:|------:|
+| biquad | 11.2 µs | 6.5 µs | 0.58 | 25 ns |
+| osc (sine) | 21.8 µs | 11.9 µs | 0.55 | 47 ns |
+| unison (5 voices) | 57.7 µs | 34.5 µs | 0.60 | 135 ns |
+| additive (8 partials) | 189.1 µs | 98.3 µs | 0.52 | 384 ns |
+| reverb | 124.0 µs | 74.8 µs | 0.60 | 292 ns |
+| vocoder (16 bands) | 314.2 µs | 162.1 µs | 0.52 | 633 ns |
 
 ## Method
 
@@ -579,19 +593,9 @@ allocation is refused~~ — **fixed in 2.3.5**, along with two more the sweep fo
   16 MHz room builds in 2.4 GiB, and a 32 MHz one fails under a 4 GiB limit. No lower bound
   than the clamp is set, by decision: it would refuse rates that work on a larger machine.
 
-**Deliberately deferred by 2.1.2:**
-
-- **`ERR_*` → `NAAD_ERR_*` prefix pass.** naad's `ERR_INVALID_FREQUENCY` (`-1`,
-  `src/error.cyr:16`) shadows goonj's (`-3`) as a top-level `var` in the flat
-  bundle namespace. Inert today: goonj never returns the code, and every
-  consumer includes goonj *before* naad, so naad's value wins. What makes this
-  worth fixing is that duplicate top-level `var`s draw **no diagnostic** from
-  either `cycc` or `cyrlint` (measured) — unlike duplicate `fn`s — so the
-  collision audit cannot catch the next one. Pinned by `tests/bundle.tcyr`.
-- **`fit_polynomial` `nx >= 5793` cliff** inside `ganita_mat_least_squares`.
-  Unchanged by this bump. Not fixed here because capping it may be a deliberate
-  divergence from the oracle — that needs checking against hisab's Rust source
-  first.
+**Deferred by 2.1.2, both closed since:** the `ERR_*` → `NAAD_ERR_*` prefix pass in 2.1.3,
+and the `fit_polynomial` `nx >= 5793` cliff in 2.2.0
+([ADR-0002](../adr/0002-port-thin-qr-in-tree.md)).
 
 **Closed in 2.1.3:** the 8 undocumented public fns (`cyrius audit` now exits 0),
 the `ERR_*` prefix pass, and the missing gate for the top-level `var` collision
@@ -629,16 +633,14 @@ scoped — verified to fail when the 2.1.2 collision is reintroduced).
   (`scripts/fetch-sibling-bundles.sh`), and the gate reads `public` declarations and enum
   members, which it never had.
 - ~~ADR-0001's residual hole~~ — **closed in 2.2.0** by the thin-QR port; naad
-  no longer references `ganita_mat_*` at all. The upstream bug is still real
-  and unreported: `ganita_mat_least_squares` forms a square Q and has no failure
-  return. naad is simply no longer exposed to it. **Worth filing against
-  ganita.**
+  no longer references `ganita_mat_*` at all. The upstream bug was filed against ganita
+  on 2026-08-23 and is closed there too, in its 1.2.2.
 - ~~`tuning_note_name` domain guard~~ and ~~zero-alloc siblings for ambisonics /
   binaural / panning~~ — **both closed in 2.2.0.**
-- **Coordinated consumer refresh.** 2.1.3 and 2.2.0 together rename the error
-  block, the filter and voice constants, and six bare function names. Five
-  vendored `lib/naad.cyr` copies (dhvani, garjan, ghurni, nidhi, prani) need a
-  refresh, and dhvani/svara need their call sites updated — see the 2.2.0
-  migration table.
-- Broaden benchmarks (more hot paths) + capture a Rust-vs-Cyrius comparison.
-- Consumer-green (dhvani/svara) once they port up the stack.
+- ~~Coordinated consumer refresh~~ — **done.** Every consumer pins 2.3.5, past the renames
+  of 2.1.3, 2.2.0 and 2.3.4. The next one is under *Consumers* above.
+- Broaden benchmarks (more hot paths). The Rust-vs-Cyrius comparison covers the biquad and
+  the filter bank only
+  ([`docs/benchmarks/f32-experiment/`](../benchmarks/f32-experiment/README.md)). Anything
+  more has to be measured before `rust-old/` goes.
+- Consumer-green: the six suites once more before `rust-old/` goes ([`roadmap.md`](roadmap.md)).

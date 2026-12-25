@@ -251,4 +251,4 @@ var set_ap_want = delay_line_read(AllpassDelay_delay_line(set_ap), f64_from(2));
 assert_eq(allpass_delay_process_sample(set_ap, 0), set_ap_want, "allpass reads at the delay its setter just stored");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

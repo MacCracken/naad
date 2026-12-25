@@ -86,4 +86,4 @@ assert_eq(vec_len(RoomReverb_impulse_response(zero_rate)), 0, "rate 0 -> empty I
 assert_eq(naad_room_reverb_process_sample(zero_rate, F64_HALF), F64_HALF, "rate 0 passes input through");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

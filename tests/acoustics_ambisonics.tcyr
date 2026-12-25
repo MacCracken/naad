@@ -214,4 +214,4 @@ while (na_i < 1000) {
 assert_eq(alloc_used() - na_before, 0, "encode_buffer allocates nothing per block");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -18,48 +18,14 @@ needs an ADR.
 
 ## Start here
 
-### 1. Make the per-sample filter and noise as cheap as the block loops
-
-- [ ] **Wrong today.** Two calls cost far more for one sample than their own block forms
-  do, in retired instructions (naad 2.3.5, cyrius 6.7.18, 2026-11-16):
-
-  | Call | One sample at a time | Its block form, per sample |
-  |---|---:|---:|
-  | `filter_biquad_process_sample` | 335 | 195 |
-  | `noise_next_sample`, white | 240 | 130 |
-
-  svara cannot use the block forms: it feeds each output sample back into the next. In a
-  scratch copy of svara the change below took its full chain to 0.947 of its
-  instructions and its glottal source to 0.911, with byte-identical output. No listener
-  will notice, since svara is already about 150 times faster than real time, but it
-  closes svara's oldest blocked item. All the measurements are in
-  `docs/development/issues/2026-11-16-per-sample-biquad-and-noise-cost-more-than-their-block-loops.md`.
-- **Approach.** Write the two bodies the way the block loops are written: fields read
-  once at fixed offsets, the denormal test inline, the noise steps inline instead of
-  three calls deep. [ADR-0009](../adr/0009-block-forms-are-a-second-copy.md) keeps the
-  per-sample path as the reference, so no bit may change.
-- **First step.** Run the issue's script from the root. It needs python3, and
-  `kernel.perf_event_paranoid` at 2 or lower. It exits 1 today:
-
-  ```sh
-  bash docs/development/issues/repros/2026-11-16-per-sample-biquad-and-noise-cost-more-than-their-block-loops.sh
-  ```
-
-  Then change `filter_biquad_process_sample` (`src/filter.cyr`) and `noise_next_sample`
-  (`src/noise.cyr`). About 26 of the biquad's instructions were the price of derived
-  accessors, which cyrius removed in 6.7.23, so measure on the pin you ship with and say
-  which it was.
-- **Done when** the script exits 0, every suite passes with `tests/buffer_forms.tcyr`
-  still finding both forms identical, svara's 14-section sweep is byte-identical against
-  the new bundle, and the issue is archived. svara takes it by raising its naad tag.
-
-### 2. Retire `rust-old/`
+### 1. Retire `rust-old/`
 
 - [ ] **Why now.** The Rust original (13,465 lines) stays in the tree until the
-  consumers are green on the port. That gate is nearly met. On 2026-12-22 all six pin
+  consumers are green on the port. That gate is nearly met. On 2026-12-24 all six pin
   naad 2.3.5 and cyrius 6.7.18 in their manifests: dhvani 2.11.3, garjan 2.8.0, ghurni
   2.8.0, svara 3.14.0, nidhi 2.3.0 and prani 2.3.3. Their suites were not run for this
-  list.
+  list. hoosh 3.0.2 and vansh 0.2.0 pin 2.3.5 as well, for svara, and are on cyrius
+  6.7.24.
 - **Approach.** As svara and shabdakosh did: the tree goes, and the last tag that holds
   it is where a parity question is asked (`git show <tag>:rust-old/<path>`). Comments
   and guides that cite the Rust files then name that tag.
@@ -69,8 +35,9 @@ needs an ADR.
   ([ADR-0003](../adr/0003-convolution-block-path-streams.md)). Without it the port's
   difference would have its reason only in the history.
 - **Done when** the record is in, the suites of the six consumers have been run once
-  more against the bundle, no test or script reads `rust-old/`, and the maintainer has
-  agreed. The removal is the maintainer's to make.
+  more against the bundle, no test or script reads `rust-old/`, the speed comparison with
+  Rust has been widened past the biquad and the filter bank or dropped with a reason, and
+  the maintainer has agreed. The removal is the maintainer's to make.
 
 ## Waiting
 
@@ -78,22 +45,26 @@ needs an ADR.
 
 - [ ] **SIMD filter banks.** Waits for a consumer with a measured shortfall, and for an
   agreement with dhvani, which owns SIMD dispatch. A 64-filter bank goes from 10.5 to
-  3.2 ns per filter with `f64v256_*` in structure-of-arrays form: 3.3 times, without a
-  change of width.
-- [ ] **The compiler.** Waits for cyrius. 9.5 ns against Rust's 2.8 ns on the same loop
-  is code generation, the largest single factor left. Measure again when the pin moves
-  to 6.7.23 or later.
+  3.2 ns per filter with `f64v256_*` in structure-of-arrays form (cyrius 6.7.18): 3.3
+  times, without a change of width.
+- [ ] **The compiler.** Waits for cyrius. The biquad in one loop takes 27.5 cycles a sample
+  on 6.7.24 against Rust's 12.0 on the same machine, which is code generation, the largest
+  single factor left. It took 51.1 on 6.7.18
+  ([measurements](../benchmarks/f32-experiment/README.md)). cyrius's changelog for 6.7.23
+  puts float locals kept in registers across statements in 6.8.0. Measure again when the
+  pin moves there.
 
 ### Downstream
 
-- [ ] **Buffer forms in the consumers.** Waits for each consumer to do it. Most of the
-  gain of the 2.3.3 block loops is there (reverb 2.6 times, delay 2.6 to 3.6 times, eq
-  2.3 times), and a render loop written per sample gets none of it. On 2026-12-22 only
-  garjan calls one of naad's (`filter_biquad_process_buffer`, in `src/weather.cyr`).
+- [ ] **Buffer forms in the consumers.** Waits for each consumer to do it. Most of what
+  a block saves is there: in cycles, on 2.3.6, reverb 2.8 times, comb 3.5 times, delay
+  allpass 2.7 times and a four-band eq 1.7 times. A render loop written per sample gets
+  none of it. On 2026-12-24 only garjan of the six calls one of naad's
+  (`filter_biquad_process_buffer`, in `src/weather.cyr`).
 - [ ] **What naad still owes a consumer.** Building and testing against naad is what
   finds the gaps its own suites cannot. A consumer that finds one files it in
-  `docs/development/issues/`; the item above is the only one open. Their pins are in
-  "Retire `rust-old/`", and their state is in their own repositories.
+  `docs/development/issues/`, where none is open. Their pins are in "Retire `rust-old/`",
+  and their state is in their own repositories.
 
 ## Looked at and not worth it
 
@@ -116,17 +87,3 @@ needs an ADR.
 - SIMD/`f64v4` hot-path vectorization (host `dhvani` owns SIMD dispatch).
 - Migrating downstream consumers *for* them — naad's obligation is to be buildable and
   green against their port, not to do it.
-
-## Small corrections to make
-
-- `state.md`, "Consumers": it says six repos are "all on older pins" and points at a
-  table that was measured against 2.3.2. All six pin 2.3.5 now. The "Coordinated
-  consumer refresh" note under "In flight" is done for the same reason.
-- `state.md`, "Deliberately deferred by 2.1.2": both entries were closed, the `ERR_*`
-  prefix in 2.1.3 and the `fit_polynomial` limit in 2.2.0.
-- `state.md`, "Carried forward": "Worth filing against ganita" was filed on 2026-08-23
-  and fixed in ganita 1.2.2. naad no longer calls that function. "Broaden benchmarks
-  (more hot paths) + capture a Rust-vs-Cyrius comparison" was never on this roadmap: the
-  comparison has to be made before `rust-old/` goes, or be dropped with a reason.
-- `CLAUDE.md` ("Milestones through v1.0") and `README.md` ("milestones") describe this
-  file as it was. It holds open work.

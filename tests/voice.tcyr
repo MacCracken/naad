@@ -344,4 +344,4 @@ voice_manager_tick(ag_v);
 assert_eq(voice_age(ag_voice), 2, "age counts ticks");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

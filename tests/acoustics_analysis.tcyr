@@ -212,4 +212,4 @@ while (cg_i < vec_len(cg_goonj)) {
 assert_eq(cg_ok, 1, "advice fields are goonj's values, bit for bit and in order");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

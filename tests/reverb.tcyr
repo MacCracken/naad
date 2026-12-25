@@ -352,4 +352,4 @@ while (kb_i < 32) {
 assert_eq(kb_same, 1, "buffer and per-sample output agree to the bit");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);
