@@ -174,7 +174,7 @@ assert_eq(naad_is_finite(bspline_eval_1d(3, rj_b, T_N0_1)), 0, "t < 0 -> None");
 assert_eq(naad_is_finite(bspline_eval_1d(3, rj_b, T_1_1)), 0, "t > 1 -> None");
 
 # ================================================================
-test_group("fit_polynomial recovers a known quadratic");
+test_group("naad_fit_polynomial recovers a known quadratic");
 # y = 1 + 2x + 3x^2 over xs = -2 + i*0.2, i in 0..20.
 var fq_xs = vec_new();
 var fq_ys = vec_new();
@@ -186,14 +186,14 @@ while (fq_i < 20) {
     vec_push(fq_ys, fq_y);
     fq_i = fq_i + 1;
 }
-var fq_c = fit_polynomial(fq_xs, fq_ys, 2);
+var fq_c = naad_fit_polynomial(fq_xs, fq_ys, 2);
 assert_eq(vec_len(fq_c), 3, "quadratic fit returns 3 coefficients");
 assert(approx(vec_get(fq_c, 0), F64_ONE, T_1E9), "c0 ~ 1");
 assert(approx(vec_get(fq_c, 1), F64_TWO, T_1E9), "c1 ~ 2");
 assert(approx(vec_get(fq_c, 2), f64_from(3), T_1E9), "c2 ~ 3");
 
 # ================================================================
-test_group("fit_polynomial approximates tanh");
+test_group("naad_fit_polynomial approximates tanh");
 # xs = -2 + i*0.02, i in 0..201; degree-5 odd fit of tanh.
 var ft_xs = vec_new();
 var ft_ys = vec_new();
@@ -204,7 +204,7 @@ while (ft_i < 201) {
     vec_push(ft_ys, f64_tanh(ft_x));
     ft_i = ft_i + 1;
 }
-var ft_c = fit_polynomial(ft_xs, ft_ys, 5);
+var ft_c = naad_fit_polynomial(ft_xs, ft_ys, 5);
 assert_eq(vec_len(ft_c), 6, "degree-5 fit returns 6 coefficients");
 var ft_ok = 1;
 var ft_k = 0;
@@ -218,16 +218,16 @@ while (ft_k <= 30) {
 assert(ft_ok, "tanh fit within 0.015 over [-1.5, 1.5]");
 
 # ================================================================
-test_group("fit_polynomial rejects invalid");
+test_group("naad_fit_polynomial rejects invalid");
 var fr_x2 = vec_new();
 vec_push(fr_x2, F64_ONE);
 vec_push(fr_x2, F64_TWO);
 var fr_y1 = vec_new();
 vec_push(fr_y1, F64_ONE);
 # mismatched lengths -> empty.
-assert_eq(vec_len(fit_polynomial(fr_x2, fr_y1, 1)), 0, "length mismatch -> empty");
+assert_eq(vec_len(naad_fit_polynomial(fr_x2, fr_y1, 1)), 0, "length mismatch -> empty");
 # too few points for degree 5 -> empty.
-assert_eq(vec_len(fit_polynomial(fr_x2, fr_x2, 5)), 0, "too few points -> empty");
+assert_eq(vec_len(naad_fit_polynomial(fr_x2, fr_x2, 5)), 0, "too few points -> empty");
 
 # ================================================================
 test_group("stft dimensions match spec");
@@ -391,10 +391,10 @@ var sxs = vec_new();
 vec_push(sxs, F64_ONE); vec_push(sxs, F64_ONE); vec_push(sxs, F64_ONE);
 var sys = vec_new();
 vec_push(sys, F64_TWO); vec_push(sys, f64_from(3)); vec_push(sys, f64_from(4));
-assert_eq(vec_len(fit_polynomial(sxs, sys, 1)), 0, "fit_polynomial(singular) -> empty (not NaN coeffs)");
+assert_eq(vec_len(naad_fit_polynomial(sxs, sys, 1)), 0, "naad_fit_polynomial(singular) -> empty (not NaN coeffs)");
 
 # ================================================================
-# fit_polynomial: negative degree. `degree` is `usize` in the oracle
+# naad_fit_polynomial: negative degree. `degree` is `usize` in the oracle
 # (rust-old/src/dsp_util.rs:265) so Rust cannot express this; the signed port
 # can. The `nx <= degree` guard cannot catch it (nx >= 0 is never <= -1), so
 # cols = degree+1 <= 0 used to reach ganita_mat_new. Before cyrius 6.5.35 that
@@ -403,16 +403,16 @@ assert_eq(vec_len(fit_polynomial(sxs, sys, 1)), 0, "fit_polynomial(singular) -> 
 # ganita_mat_least_squares, which dereferences it immediately. Pinned so a
 # future stdlib change cannot re-break it silently.
 # ================================================================
-test_group("fit_polynomial rejects a negative degree");
+test_group("naad_fit_polynomial rejects a negative degree");
 var nxs = vec_new();
 var nys = vec_new();
 vec_push(nxs, 0);              vec_push(nys, 0);
 vec_push(nxs, F64_ONE);        vec_push(nys, F64_ONE);
 vec_push(nxs, F64_TWO);        vec_push(nys, F64_TWO);
-assert_eq(vec_len(fit_polynomial(nxs, nys, 0 - 1)), 0, "fit_polynomial(degree=-1) -> empty vec");
-assert_eq(vec_len(fit_polynomial(nxs, nys, 0 - 7)), 0, "fit_polynomial(degree=-7) -> empty vec");
+assert_eq(vec_len(naad_fit_polynomial(nxs, nys, 0 - 1)), 0, "naad_fit_polynomial(degree=-1) -> empty vec");
+assert_eq(vec_len(naad_fit_polynomial(nxs, nys, 0 - 7)), 0, "naad_fit_polynomial(degree=-7) -> empty vec");
 # Control: the same data at a valid degree still fits.
-assert_eq(vec_len(fit_polynomial(nxs, nys, 1)), 2, "control: degree 1 still returns 2 coefficients");
+assert_eq(vec_len(naad_fit_polynomial(nxs, nys, 1)), 2, "control: degree 1 still returns 2 coefficients");
 
 # ================================================================
 # A deterministic non-silent test signal: a ramp folded into [0, 1).

@@ -329,7 +329,7 @@ fn main(): i64 {
         i = i + 1;
     }
 
-    # --- fit_polynomial: degrees around the boundary, adversarial data ---
+    # --- naad_fit_polynomial: degrees around the boundary, adversarial data ---
     i = 0;
     while (i < 60) {
         var fx = vec_new();
@@ -342,14 +342,14 @@ fn main(): i64 {
             j2 = j2 + 1;
         }
         var deg = (i % 7) - 2;                  # -2 .. 4
-        var co = fit_polynomial(fx, fy, deg);
+        var co = naad_fit_polynomial(fx, fy, deg);
         # Either the None channel, or exactly degree+1 finite coefficients.
         fz_check(vec_len(co) == 0 || vec_len(co) == deg + 1,
-          "fit_polynomial returned a coefficient count that is neither 0 nor degree+1");
+          "naad_fit_polynomial returned a coefficient count that is neither 0 nor degree+1");
         var c = 0;
         while (c < vec_len(co)) {
             fz_check(naad_is_finite(vec_get(co, c)) == 1,
-              "fit_polynomial returned a non-finite coefficient");
+              "naad_fit_polynomial returned a non-finite coefficient");
             c = c + 1;
         }
         i = i + 1;

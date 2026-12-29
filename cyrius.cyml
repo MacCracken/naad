@@ -25,7 +25,9 @@ output = "build/naad"
 # `power_spectrum` of its own, which naad renamed to `naad_power_spectrum` in
 # 2.3.4. Since then CI checks the bundle against hisab, goonj, sakshi, the
 # stdlib and the newest tag of all 15 siblings dhvani links with naad,
-# `public` declarations and enum members included. Re-measure rather than
+# `public` declarations and enum members included. kimiya, which kiran links
+# with naad, joined them in 2.3.7: both had a `fit_polynomial`, and naad's is
+# `naad_fit_polynomial` now. Re-measure rather than
 # trusting this, in bash (zsh does not split $SIBLINGS), in two steps so that a
 # failed fetch stops it:
 #   SIBLINGS="$(./scripts/fetch-sibling-bundles.sh build/siblings)"
@@ -109,7 +111,7 @@ stdlib = [
 # the stdlib's since then, not hisab's.
 # From 3.4.2 hisab no longer declares a `[deps.sakshi]` package: sakshi is a
 # stdlib leaf, and goonj's `dist/goonj.deps` sidecar names it (see below).
-#   NOTE `fit_polynomial` uses neither hisab nor ganita: its least-squares
+#   NOTE `naad_fit_polynomial` uses neither hisab nor ganita: its least-squares
 #   solver is a thin QR in src/dsp_spectral.cyr since 2.2.0 (ADR-0002).
 [deps.hisab]
 git = "https://github.com/MacCracken/hisab.git"

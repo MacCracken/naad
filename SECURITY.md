@@ -54,7 +54,7 @@ checklist rather than as historical anecdotes:
   as a security-relevant defect here, not as a numerics bug.
 
 - **A stdlib constructor's failure return being stored through.** 2.1.2 also
-  fixed a null-pointer dereference in `fit_polynomial`
+  fixed a null-pointer dereference in `fit_polynomial` (`naad_fit_polynomial` since 2.3.7)
   (`src/dsp_spectral.cyr`): the stdlib matrix constructor gained failure returns
   where it had previously always yielded a usable header, and the null reached a
   least-squares call that dereferenced it immediately. A `degree < 0` guard was
@@ -113,10 +113,10 @@ The memory-safety defect predating all of these is 2.1.0's out-of-bounds read in
 early-return into a scale loop that did a `load64` on a zero-byte allocation
 with a `1/0 = +inf` scale factor.
 
-`fit_polynomial` has no sample cap since 2.2.0. Before that it rejected inputs of about
-5 800 samples or more, because the stdlib solver behind it allocated an `nx × nx` matrix
-and never checked it. naad carries its own thin QR now, and calls no solver of the
-stdlib's. See [ADR-0002](docs/adr/0002-port-thin-qr-in-tree.md).
+`naad_fit_polynomial` (`fit_polynomial` until 2.3.7) has no sample cap since 2.2.0. Before
+that it rejected inputs of about 5 800 samples or more, because the stdlib solver behind it
+allocated an `nx × nx` matrix and never checked it. naad carries its own thin QR now, and
+calls no solver of the stdlib's. See [ADR-0002](docs/adr/0002-port-thin-qr-in-tree.md).
 
 What to expect from a report:
 

@@ -35,7 +35,9 @@ That left three options, and 2.1.3 shipped the only patch-safe one.
 line-for-line from hisab 1.4.0's `qr_decompose` and `least_squares_poly`:
 modified Gram-Schmidt over the Vandermonde it already builds, then
 back-substitution, with `R` stored `r[col][row]` exactly as the oracle stores it
-so the indexing can be read against the Rust side directly.
+so the indexing can be read against the Rust side directly. (2.3.7: the function is
+`naad_fit_polynomial` now, because kimiya has a `fit_polynomial` of its own. The solver is
+the same.)
 
 naad no longer references `ganita_mat_*` at all. The ADR-0001 cap is removed.
 

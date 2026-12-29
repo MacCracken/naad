@@ -91,5 +91,32 @@ assert_eq(vec_len(ps), 5, "naad_power_spectrum bins = n/2+1");
 assert_eq(vec_get(ps, 0), F64_ONE, "naad_power_spectrum DC = |X0|^2 / N^2 = 1");
 assert_eq(vec_get(ps, 1), 0, "naad_power_spectrum bin 1 = 0 for a constant");
 
+test_group("bundle: fit_polynomial is kimiya's name, not naad's");
+# kimiya defines fit_polynomial(x, nx, y, ny, degree, out, cap), and naad defined
+# a fit_polynomial(xs, ys, degree) until 2.3.7, so a program that links both did
+# not build, for the same reason. This stand-in has kimiya's shape and returns its
+# argument count. If naad defines the name again, this suite stops compiling.
+fn fit_polynomial(x, nx, y, ny, degree, out, cap) {
+    return 7;
+}
+assert_eq(fit_polynomial(0, 0, 0, 0, 0, 0, 0), 7, "kimiya's fit_polynomial shape resolves to the stand-in");
+# naad's form still answers under its own name. The samples (-1, 1), (-1, 1),
+# (1, 5), (1, 5) lie on 3 + 2x, and every step of the QR is exact on them: both
+# columns have norm 2 and are orthogonal. So the coefficients are held to the bit.
+var fp_xs = vec_new();
+var fp_ys = vec_new();
+vec_push(fp_xs, f64_from(0 - 1));
+vec_push(fp_xs, f64_from(0 - 1));
+vec_push(fp_xs, F64_ONE);
+vec_push(fp_xs, F64_ONE);
+vec_push(fp_ys, F64_ONE);
+vec_push(fp_ys, F64_ONE);
+vec_push(fp_ys, f64_from(5));
+vec_push(fp_ys, f64_from(5));
+var fp = naad_fit_polynomial(fp_xs, fp_ys, 1);
+assert_eq(vec_len(fp), 2, "naad_fit_polynomial returns degree + 1 coefficients");
+assert_eq(vec_get(fp, 0), f64_from(3), "naad_fit_polynomial intercept = 3");
+assert_eq(vec_get(fp, 1), f64_from(2), "naad_fit_polynomial slope = 2");
+
 var rc = assert_summary();
 syscall(SYS_EXIT, rc);

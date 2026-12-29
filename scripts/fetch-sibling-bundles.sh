@@ -6,8 +6,10 @@
 # stdlib. abaco 2.8.0 added `power_spectrum`, which naad also defined, and
 # dhvani, which links both, stopped building. Nothing in naad's CI could have
 # seen it, because abaco is not naad's dependency. The siblings below are
-# dhvani's `[deps.*]` (read 2026-11-15): the widest unit naad is linked into.
-# naad, hisab, goonj and sakshi are left out because the gate covers them.
+# dhvani's `[deps.*]` (read 2026-11-15), and kimiya, which kiran links with naad
+# (2026-12-29): both defined `fit_polynomial` until naad 2.3.7, and dhvani's
+# dependencies could not show that one. naad, hisab, goonj and sakshi are left
+# out because the gate covers them.
 #
 # "Newest" is the highest x.y.z tag. abaco also carries a calendar tag
 # (2026.3.18) from before its semver line, so tags with a major past 999 are
@@ -22,7 +24,7 @@ OUT="${1:?usage: fetch-sibling-bundles.sh OUT_DIR}"
 mkdir -p "$OUT"
 
 SIBLINGS=(abaco sankoch shravan svara nidhi ghurni garjan prani varna
-          shabdakosh shabda patra yukti vani dhvani)
+          shabdakosh shabda patra yukti vani dhvani kimiya)
 
 # Each failure names the repo and the step. Under `set -euo pipefail` a pipeline
 # whose grep matches nothing fails the assignment it sits in, so the tag filter

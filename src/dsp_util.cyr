@@ -185,7 +185,7 @@ fn apply_blackman_window(buffer) {
 
 # ================================================================
 # eval_polynomial -- Horner evaluation of ascending-degree coeffs (vec of
-# f64) at x. Empty coeffs -> 0.0. Its companion fit_polynomial is in
+# f64) at x. Empty coeffs -> 0.0. Its companion naad_fit_polynomial is in
 # dsp_spectral.cyr.
 # ================================================================
 #must_use

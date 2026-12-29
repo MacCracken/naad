@@ -228,7 +228,7 @@ assert_eq(naad_is_err(mod_matrix_routing_new(0, 8, H_C0_5)), 1, "routing destina
 assert_eq(naad_is_err(mod_matrix_routing_new(0, 0, H_C0_5)), 0, "control: valid routing still builds");
 
 # ================================================================
-# A5 -- fit_polynomial at large sample counts. Through 2.1.3 this faulted at
+# A5 -- naad_fit_polynomial at large sample counts. Through 2.1.3 this faulted at
 # nx = 5793: ganita_mat_least_squares materialised a full nx x nx orthogonal Q
 # and never checked its own allocation, so 2.1.3 capped the input and recorded
 # the cap as a knowing divergence (ADR-0001). 2.2.0 ports hisab 1.4.0's THIN QR
@@ -238,7 +238,7 @@ assert_eq(naad_is_err(mod_matrix_routing_new(0, 0, H_C0_5)), 0, "control: valid 
 # 5793 is kept as the boundary value precisely because it was the first failing
 # length; 20000 is well past anything the old code could reach.
 # ================================================================
-test_group("A5: fit_polynomial handles large inputs (ADR-0001 retired)");
+test_group("A5: naad_fit_polynomial handles large inputs (ADR-0001 retired)");
 var a5xs = vec_new();
 var a5ys = vec_new();
 var a5i = 0;
@@ -247,7 +247,7 @@ while (a5i < 5793) {
     vec_push(a5ys, f64_from(2 * a5i + 1));
     a5i = a5i + 1;
 }
-var a5c = fit_polynomial(a5xs, a5ys, 1);
+var a5c = naad_fit_polynomial(a5xs, a5ys, 1);
 assert_eq(vec_len(a5c), 2, "nx = 5793 now fits (was the exact SIGSEGV boundary)");
 # y = 2x + 1 recovered from 5793 points: c0 ~ 1, c1 ~ 2.
 assert(f64_lt(f64_abs(f64_sub(vec_get(a5c, 0), H_ONE)), H_C0_5), "large fit recovers the intercept");
@@ -261,7 +261,7 @@ while (a5i < 20000) {
     vec_push(a5by, f64_from(2 * a5i + 1));
     a5i = a5i + 1;
 }
-assert_eq(vec_len(fit_polynomial(a5bx, a5by, 1)), 2, "nx = 20000 fits -- no square Q is ever formed");
+assert_eq(vec_len(naad_fit_polynomial(a5bx, a5by, 1)), 2, "nx = 20000 fits -- no square Q is ever formed");
 
 # Controls: the small-input path and the rejections are unchanged.
 var a5sx = vec_new();
@@ -272,9 +272,9 @@ while (a5i < 64) {
     vec_push(a5sy, f64_from(a5i));
     a5i = a5i + 1;
 }
-assert_eq(vec_len(fit_polynomial(a5sx, a5sy, 2)), 3, "control: small inputs still fit");
-assert_eq(vec_len(fit_polynomial(a5sx, a5sy, 0 - 1)), 0, "control: negative degree still rejected");
-assert_eq(vec_len(fit_polynomial(a5sx, a5sy, 64)), 0, "control: fewer samples than coefficients still rejected");
+assert_eq(vec_len(naad_fit_polynomial(a5sx, a5sy, 2)), 3, "control: small inputs still fit");
+assert_eq(vec_len(naad_fit_polynomial(a5sx, a5sy, 0 - 1)), 0, "control: negative degree still rejected");
+assert_eq(vec_len(naad_fit_polynomial(a5sx, a5sy, 64)), 0, "control: fewer samples than coefficients still rejected");
 
 # ================================================================
 # B0 -- the toolchain contracts the port leans on. A move here is a bump's

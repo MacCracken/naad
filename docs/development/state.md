@@ -8,6 +8,12 @@
 `VERSION` at the repo root is the source of truth for the current number. The
 entries below are the release record.
 
+**2.3.7** — `fit_polynomial` is now `naad_fit_polynomial`, because kimiya has a
+`fit_polynomial` of its own with seven arguments, and kiran links both. The rest of the
+bundle's code is 2.3.6's, line for line, so no result moves. No consumer calls the function.
+CI's collision gate checks kimiya too, 16 siblings now. Suite: **42 suites / 3541
+assertions**.
+
 **2.3.6** — cyrius 6.7.18 -> **6.7.24**, hisab 3.5.0 -> **3.6.0**, goonj 2.3.2 ->
 **2.4.0**, ganita 1.5.1 and sakshi 2.7.1 with the toolchain. **cyrius 6.7.23 is now the
 floor for consumers**, measured, because hisab 3.6.0 returns `f32`. On x86_64, one sample
@@ -354,7 +360,7 @@ consumed.
   ["dist/hisab.cyr"]`. The symbols `src/` actually calls are `hvec3_new` /
   `HVec3_x`, `num_fft` / `num_ifft`, `num_dct` / `num_idct` and `calc_bspline`.
   (`f64_fmod` is the stdlib's, from `lib/math.cyr`, since hisab 3.6.0. The least-squares
-  solver behind `fit_polynomial` is naad's own thin QR since 2.2.0, ADR-0002. From
+  solver behind `naad_fit_polynomial` is naad's own thin QR since 2.2.0, ADR-0002. From
   `ganita` naad calls only `f64_pow`, `f64_tan` and `f64_tanh`.)
 - **goonj** — `[deps.goonj]` in `cyrius.cyml`, git+tag, `modules =
   ["dist/goonj.cyr"]`. Acoustics engine consumed by the `acoustics_*` wrapper
@@ -458,18 +464,21 @@ Consequences for the port review:
 
 ## Consumers
 
-Eight repos declare naad, and all pin 2.3.5 (2026-12-24): dhvani, garjan, ghurni, svara,
-nidhi and prani, which are on cyrius 6.7.18, and hoosh and vansh, which take it for svara and
-are on 6.7.24. Taking 2.3.6 means hisab 3.6.0, goonj 2.4.0 and cyrius 6.7.23 or later in the
-same step. No public name or signature moved, and svara 3.14.0's sweep is byte-identical
-against the 2.3.6 bundle on x86_64, over 558,719 values and its JSON. The consumers' own
-suites were not run against it.
+Eight repos declare naad, all on cyrius 6.7.24 (2026-12-29). dhvani, garjan, ghurni, svara,
+nidhi, prani and hoosh pin 2.3.6, and vansh pins 2.3.5. hoosh and vansh take it for svara.
+None of them calls `fit_polynomial`, so 2.3.7 needs no change in any of them. kiran's port
+links naad beside kimiya, which takes 2.3.7.
+
+From 2.3.5, taking 2.3.6 means hisab 3.6.0, goonj 2.4.0 and cyrius 6.7.23 or later in the
+same step. No public name or signature moved in 2.3.6, and svara 3.14.0's sweep is
+byte-identical against its bundle on x86_64, over 558,719 values and its JSON. The consumers'
+own suites were not run against it.
 
 ## Port progress
 
 Per-module parity tracked in [`port-audit.md`](port-audit.md). Summary:
 
-**41 / 41 modules ported — PORT COMPLETE** · **3537 assertions green across 42
+**41 / 41 modules ported — PORT COMPLETE** · **3541 assertions green across 42
 suites**, covering **all 452 public fns** (0 untested; 67 `_`-prefixed internal
 helpers are exercised through their public callers) · `dist/naad.cyr` bundle assembled and collision-audited to zero across
 all **841** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
@@ -493,7 +502,8 @@ cyrius test 2>&1 | grep -oP '^\d+(?= passed, \d+ failed \()' \
 ```
 
 The collision gate reads `fn`, `var`, `const`, `struct` and `enum` names, enum members
-included, and CI runs it against the newest tag of 15 siblings.
+included, and CI runs it against the newest tag of 16 siblings: the 15 dhvani links, and
+kimiya since 2.3.7.
 
 | Layer | Modules | Status |
 |-------|---------|--------|

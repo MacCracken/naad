@@ -79,7 +79,8 @@ jobs:
         # Regenerates the bundle first so the check runs against current src/.
         # Since 2.3.4 it also checks the newest tag of every sibling naad is
         # linked with in dhvani: abaco 2.8.0's power_spectrum broke dhvani's
-        # build, and naad's own dependencies could not show it. The fetch is an
+        # build, and naad's own dependencies could not show it. kimiya joined in
+        # 2.3.7, for the fit_polynomial kiran could not link. The fetch is an
         # assignment of its own so that a failed fetch fails the step: under
         # `bash -e` a failing $(...) in argument position does not, and the gate
         # would pass having checked no siblings at all.

@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.7] - `fit_polynomial` leaves its name to kimiya
+
+**One public name changes**: `fit_polynomial` is now `naad_fit_polynomial`. Nothing else in
+the bundle's code moves, so no result does either. Dependencies and the consumer floor
+(cyrius 6.7.23) stay as in 2.3.6. Suite: **42 suites / 3,541 assertions**.
+
+### Breaking
+
+- **`fit_polynomial` is now `naad_fit_polynomial`** (dsp_spectral). kimiya, the chemistry
+  library, defines `fit_polynomial(x, nx, y, ny, degree, out, cap)`. cycc refuses a duplicate
+  fn whose arity disagrees, so a program could not link both. kiran does, for its chemistry
+  feature beside audio or voice. naad is the side that changes, by the maintainer's decision
+  of 2026-12-29: no program outside either library calls either function, and kimiya breaks a
+  public name only in a major release. It is the prefix `naad_power_spectrum` took in 2.3.4
+  for the same reason. Behaviour is unchanged.
+
+  | 2.3.6 | 2.3.7 |
+  |---|---|
+  | `fit_polynomial(xs, ys, degree)` | `naad_fit_polynomial(xs, ys, degree)` |
+
+### Added
+
+- **CI checks the bundle against kimiya too.** `scripts/fetch-sibling-bundles.sh` fetched the
+  15 siblings that dhvani links, and kimiya is not one of them, so the gate could not see this
+  clash. Against kimiya 2.1.0 it reports `fit_polynomial` on 2.3.6, and nothing now.
+- `tests/bundle.tcyr` defines kimiya's 7-argument `fit_polynomial` after the bundle, and holds
+  `naad_fit_polynomial` to the exact coefficients of a line. Against the 2.3.6 bundle it does
+  not compile.
+
+### Verified
+
+- **The bundle's code is 2.3.6's with the one name changed**, compared line by line without
+  comments.
+- **Both libraries work in one program.** With hisab 3.6.0, goonj 2.4.0 and kimiya 2.1.0, it
+  builds without a warning on x86_64, aarch64 (run under qemu) and Windows (run under wine),
+  with either bundle first. Over 400 generated inputs, refused ones among them, each function
+  gives the bits it gives in a program without the other library, and so does kimiya's
+  `fit_beer_lambert`, which calls its own.
+- All 42 suites pass on x86_64 and on aarch64 under qemu. `cyrius audit` exits 0, and
+  `cyrius deny`, `cyrius fuzz` (1,586 checks), the collision gate against the 16 siblings,
+  `cyrius deps --locked` and `cyrius distlib --check` all pass.
+
+### Migration
+
+- Rename calls to `fit_polynomial(xs, ys, degree)` to `naad_fit_polynomial(xs, ys, degree)`.
+  In a program that links kimiya as well, a call left as it is reaches kimiya's function, and
+  the compiler refuses its three arguments.
+
 ## [2.3.6] - cyrius 6.7.24, and a filter and noise that cost less one sample at a time
 
 Dependency release, plus the issue svara filed against 2.3.5 and a table that an allocation
