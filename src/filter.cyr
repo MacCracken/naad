@@ -61,6 +61,12 @@ struct StateVariableFilter { frequency; q; sample_rate; g; k; a1; a2; a3; ic1eq;
 # or NAAD_ERR_ALLOCATION when the struct's allocation is refused (ADR-0010).
 #must_use
 fn filter_biquad_with_gain(filter_type, sample_rate, frequency, q, gain_db) {
+    return filter_biquad_with_gain_a(default_alloc(), filter_type, sample_rate, frequency, q, gain_db);
+}
+
+# filter_biquad_with_gain_a -- the same filter, out of the Allocator `al` (ADR-0012).
+#must_use
+fn filter_biquad_with_gain_a(al, filter_type, sample_rate, frequency, q, gain_db) {
     var e = validate_sample_rate(sample_rate);
     if (naad_is_err(e) == 1) { return e; }
     e = validate_frequency(frequency, sample_rate);
@@ -74,7 +80,7 @@ fn filter_biquad_with_gain(filter_type, sample_rate, frequency, q, gain_db) {
     if (filter_type < NAAD_FILTER_LOWPASS) { return NAAD_ERR_INVALID_PARAMETER; }
     if (filter_type > NAAD_FILTER_PEAK) { return NAAD_ERR_INVALID_PARAMETER; }
 
-    var self = alloc(sizeof(BiquadFilter));
+    var self = alloc_via(al, sizeof(BiquadFilter));
     if (self == 0) { return NAAD_ERR_ALLOCATION; }
     BiquadFilter_set_b0(self, F64_ONE);
     BiquadFilter_set_b1(self, 0);
@@ -95,7 +101,13 @@ fn filter_biquad_with_gain(filter_type, sample_rate, frequency, q, gain_db) {
 # Create a biquad filter (gain_db = 0.0). Returns pointer or negative NAAD_ERR_*.
 #must_use
 fn filter_biquad_new(filter_type, sample_rate, frequency, q) {
-    return filter_biquad_with_gain(filter_type, sample_rate, frequency, q, 0);
+    return filter_biquad_new_a(default_alloc(), filter_type, sample_rate, frequency, q);
+}
+
+# filter_biquad_new_a -- the same filter, out of the Allocator `al`.
+#must_use
+fn filter_biquad_new_a(al, filter_type, sample_rate, frequency, q) {
+    return filter_biquad_with_gain_a(al, filter_type, sample_rate, frequency, q, 0);
 }
 
 # ================================================================
@@ -321,6 +333,12 @@ fn _filter_svf_compute(self) {
 # negative NAAD_ERR_* on invalid sample_rate/frequency/q.
 #must_use
 fn filter_svf_new(frequency, q, sample_rate) {
+    return filter_svf_new_a(default_alloc(), frequency, q, sample_rate);
+}
+
+# filter_svf_new_a -- the same filter, out of the Allocator `al` (ADR-0012).
+#must_use
+fn filter_svf_new_a(al, frequency, q, sample_rate) {
     var e = validate_sample_rate(sample_rate);
     if (naad_is_err(e) == 1) { return e; }
     e = validate_frequency(frequency, sample_rate);
@@ -328,7 +346,7 @@ fn filter_svf_new(frequency, q, sample_rate) {
     if (f64_le(q, 0) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
     if (naad_is_finite(q) == 0) { return NAAD_ERR_INVALID_PARAMETER; }
 
-    var self = alloc(sizeof(StateVariableFilter));
+    var self = alloc_via(al, sizeof(StateVariableFilter));
     if (self == 0) { return NAAD_ERR_ALLOCATION; }
     StateVariableFilter_set_frequency(self, frequency);
     StateVariableFilter_set_q(self, q);

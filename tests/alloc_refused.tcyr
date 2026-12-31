@@ -1,5 +1,7 @@
 # alloc_refused.tcyr -- the constructors ADR-0010 names report a refused
-# allocation as NAAD_ERR_ALLOCATION, and what builds on them passes it on.
+# allocation as NAAD_ERR_ALLOCATION, and what builds on them passes it on. The
+# oscillators and the two modulators do since 2.3.9 (ADR-0012). The forms with
+# `_a` are in tests/allocator.tcyr.
 #
 # This suite replaces the stdlib `alloc`. cycc keeps the last definition of a
 # function, so the `alloc` below serves every allocation in the unit: vec_new
@@ -98,7 +100,8 @@ var HZ = 0;
 var Q = 0x3FE69FBE76C8B439;   # 0.707
 var GAIN = 0;
 
-# The five, plus the three noise colours, by number.
+# The five, plus the three noise colours, and the five that joined them in 2.3.9,
+# by number.
 var MK_NOISE_WHITE = 1;
 var MK_NOISE_PINK = 2;
 var MK_NOISE_BROWN = 3;
@@ -107,7 +110,12 @@ var MK_BIQUAD_GAIN = 5;
 var MK_SVF = 6;
 var MK_LFO = 7;
 var MK_LFO_WAVEFORM = 8;
-var MK_LAST = 8;
+var MK_OSC = 9;
+var MK_SUBOSC = 10;
+var MK_HARDSYNC = 11;
+var MK_FM = 12;
+var MK_RING = 13;
+var MK_LAST = 13;
 
 # Build object `which` (an MK_* number) and return what its constructor returns.
 fn make(which) {
@@ -118,7 +126,12 @@ fn make(which) {
     if (which == MK_BIQUAD_GAIN) { return filter_biquad_with_gain(NAAD_FILTER_PEAK, SR, HZ, Q, GAIN); }
     if (which == MK_SVF) { return filter_svf_new(HZ, Q, SR); }
     if (which == MK_LFO) { return modulation_lfo_new(MODULATION_LFO_SINE, F64_ONE, SR); }
-    return modulation_lfo_from_waveform(WAVEFORM_SAW, F64_TWO, SR);
+    if (which == MK_LFO_WAVEFORM) { return modulation_lfo_from_waveform(WAVEFORM_SAW, F64_TWO, SR); }
+    if (which == MK_OSC) { return osc_new(WAVEFORM_PINK_NOISE, HZ, SR); }
+    if (which == MK_SUBOSC) { return subosc_new(WAVEFORM_SAW, HZ, SUBOCT_DOWN1, SR); }
+    if (which == MK_HARDSYNC) { return hardsync_new(HZ, HZ, WAVEFORM_BROWN_NOISE, SR); }
+    if (which == MK_FM) { return modulation_fm_new(HZ, HZ, F64_TWO, SR); }
+    return modulation_ring_new(WAVEFORM_SQUARE, HZ, SR);
 }
 
 # The allocations naad itself makes in each, below which a loop is vacuous:
@@ -135,7 +148,12 @@ fn sample(which, obj, i) {
     if (which <= MK_NOISE_BROWN) { return noise_next_sample(obj); }
     if (which <= MK_BIQUAD_GAIN) { return filter_biquad_process_sample(obj, x); }
     if (which == MK_SVF) { return filter_svf_process_sample_lowpass(obj, x); }
-    return modulation_lfo_next_value(obj);
+    if (which <= MK_LFO_WAVEFORM) { return modulation_lfo_next_value(obj); }
+    if (which == MK_OSC) { return osc_next_sample(obj); }
+    if (which == MK_SUBOSC) { return subosc_next_sample(obj); }
+    if (which == MK_HARDSYNC) { return hardsync_next_sample(obj); }
+    if (which == MK_FM) { return modulation_fm_next_sample(obj); }
+    return modulation_ring_process_sample(obj, x);
 }
 
 # 1 when two objects of the same kind give the same 16 outputs, bit for bit.
@@ -447,8 +465,9 @@ while (ar_i < 40) { vec_push(AR_IR, f64_div(F64_ONE, f64_from(ar_i + 1))); ar_i 
 # so a 0 there stops at once whichever helper it came from. A 4-table morph has
 # no interior knots, so its knot vec is empty and kept unwritten; an empty IR
 # takes the ring's one-slot branch. granular_new and eq_parametric_new keep an
-# empty vec for later, which is why 2.3.5 added them.
-var AR_LAST = 15;
+# empty vec for later, which is why 2.3.5 added them. The last five go through
+# _naad_or_stop since 2.3.9, as delay_line_new, additive_new and unison_new do.
+var AR_LAST = 20;
 # Build constructor `which` (0 to AR_LAST) and return what it returns.
 fn ar_build(which) {
     if (which == 0) { return delay_line_new(100); }
@@ -466,7 +485,12 @@ fn ar_build(which) {
     if (which == 12) { return wavetable_morph_new(AR_TABLES4, f64_from(440), SR); }
     if (which == 13) { return naad_convolution_from_ir(AR_EMPTY, F64_HALF); }
     if (which == 14) { return granular_new(SR); }
-    return eq_parametric_new(SR);
+    if (which == 15) { return eq_parametric_new(SR); }
+    if (which == 16) { return comb_filter_new(100, F64_HALF); }
+    if (which == 17) { return allpass_delay_new(100, F64_HALF); }
+    if (which == 18) { return smoothing_new(F64_HALF, SR, F64_ONE); }
+    if (which == 19) { return envelope_adsr_new(F64_HALF, F64_HALF, F64_HALF, F64_HALF); }
+    return additive_partial_new(F64_ONE, F64_ONE, 0);
 }
 
 # Build `which` with request n, and only request n, refused. A single refusal is
@@ -505,9 +529,27 @@ while (ar_w <= AR_LAST) {
     }
     ar_w = ar_w + 1;
 }
-assert_eq(ar_ok, 1, "no single refusal leaves one of the 16 cases reporting success");
+assert_eq(ar_ok, 1, "no single refusal leaves one of the 21 cases reporting success");
 assert(ar_tried >= 3 * (AR_LAST + 1), "every constructor was refused at several points");
 assert(ar_stops >= AR_LAST + 1, "and the refusals stopped, not returned");
+# Those whose every request is their own or a part's that never had a code to give.
+# Each stops at each of them, as it did before the forms with `_a` were behind it.
+fn ar_all_stop(w) {
+    fi_arm(FI_ONE, 0);
+    var ref = ar_build(w);
+    var k = fi_disarm();
+    var stops = 0;
+    for (var n = 1; n <= k; n = n + 1) {
+        if (ar_child2(&ar_build_case, w, n) == 0 - 1) { stops = stops + 1; }
+    }
+    if (ref <= 0) { return 0 - 1; }
+    return k - stops;
+}
+assert_eq(ar_all_stop(0), 0, "delay_line_new stops at every refusal");
+assert_eq(ar_all_stop(1), 0, "additive_new too");
+assert_eq(ar_all_stop(5), 0, "unison_new too");
+assert_eq(ar_all_stop(11), 0, "naad_vec_copy too");
+for (var w = 16; w <= AR_LAST; w = w + 1) { assert_eq(ar_all_stop(w), 0, "and the last five"); }
 
 # ================================================================
 test_group("NAAD_ERR_ALLOCATION is its own code");

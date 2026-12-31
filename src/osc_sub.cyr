@@ -42,18 +42,25 @@ fn _subosc_octave_valid(octave) {
 # subosc_new -- construct. Divides base_frequency by 2 (Down1) or 4 (Down2),
 # floored at 0.1 Hz. Returns the struct pointer, NAAD_ERR_INVALID_PARAMETER for an
 # unknown octave, or a negative NAAD_ERR_* if the underlying Oscillator failed to
-# build.
+# build, or NAAD_ERR_ALLOCATION when an allocation is refused.
 # ================================================================
 #must_use
 fn subosc_new(waveform, base_frequency, octave, sample_rate) {
+    return subosc_new_a(default_alloc(), waveform, base_frequency, octave, sample_rate);
+}
+
+# subosc_new_a -- the same oscillator, out of the Allocator `al` (ADR-0012).
+#must_use
+fn subosc_new_a(al, waveform, base_frequency, octave, sample_rate) {
     if (_subosc_octave_valid(octave) == 0) { return NAAD_ERR_INVALID_PARAMETER; }
     var divisor = F64_TWO;
     if (octave == SUBOCT_DOWN2) { divisor = f64_from(4); }
     var sub_freq = f64_div(base_frequency, divisor);
-    var osc = osc_new(waveform, f64_max(sub_freq, SUBOSC_C0_1), sample_rate);
+    var osc = osc_new_a(al, waveform, f64_max(sub_freq, SUBOSC_C0_1), sample_rate);
     if (naad_is_err(osc) == 1) { return osc; }
 
-    var self = alloc(sizeof(SubOscillator));
+    var self = alloc_via(al, sizeof(SubOscillator));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     SubOscillator_set_osc(self, osc);
     SubOscillator_set_octave(self, octave);
     SubOscillator_set_base_frequency(self, base_frequency);

@@ -133,6 +133,11 @@ already namespaced by their own compound prefix and are left bare.
 
 Constructors return either a struct pointer or a negative `NAAD_ERR_*` code — check
 with `naad_is_err` before use. `naad_err_name` maps a code to a string.
+
+The parts a synth is made of (noise, filters, delays, oscillators, LFOs, the smoother, the
+ADSR, the additive synth) can live in memory you get back: `osc_new_a(al, ...)` and its like
+take everything from the Allocator `al`, for one an `arena_allocator`, and it comes back when
+that is reset.
 Non-integer f64 arguments are built with `f64_from` / `f64_div` (or as IEEE-754
 bit patterns, the form the test suites use).
 

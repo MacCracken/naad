@@ -55,6 +55,13 @@ struct UnisonOscillator { waveform; frequency; sample_rate; num_voices; detune_c
 # ================================================================
 #must_use
 fn unison_new(waveform, frequency, num_voices, detune_cents, sample_rate) {
+    return _naad_or_stop(unison_new_a(default_alloc(), waveform, frequency, num_voices, detune_cents, sample_rate));
+}
+
+# unison_new_a -- the same stack of voices, out of the Allocator `al`, or
+# NAAD_ERR_ALLOCATION when it has nothing left (ADR-0012).
+#must_use
+fn unison_new_a(al, waveform, frequency, num_voices, detune_cents, sample_rate) {
     if (waveform < WAVEFORM_SINE) { return NAAD_ERR_INVALID_PARAMETER; }
     if (waveform > WAVEFORM_BROWN_NOISE) { return NAAD_ERR_INVALID_PARAMETER; }
     var e = validate_sample_rate(sample_rate);
@@ -66,23 +73,27 @@ fn unison_new(waveform, frequency, num_voices, detune_cents, sample_rate) {
     if (nv < 1) { nv = 1; }
     if (nv > 8) { nv = 8; }
 
-    var phases = _naad_vec_zeros_or_stop(8);
-    var seed = alloc(8);
-    store64(seed, 12345);
+    var phases = naad_vec_zeros_a(al, 8);
+    var gains_l = naad_vec_zeros_a(al, 8);
+    var gains_r = naad_vec_zeros_a(al, 8);
+    var detune_ratios = naad_vec_zeros_a(al, 8);
+    if ((phases == 0) || (gains_l == 0) || (gains_r == 0) || (detune_ratios == 0)) { return NAAD_ERR_ALLOCATION; }
+    var seed[8];
+    store64(&seed, 12345);
     var i = 0;
     while (i < nv) {
-        vec_set(phases, i, xorshift32_unit_f32(seed));
+        vec_set(phases, i, xorshift32_unit_f32(&seed));
         i = i + 1;
     }
 
-    var detune_ratios = vec_new();
     i = 0;
     while (i < 8) {
-        vec_push(detune_ratios, F64_ONE);
+        vec_set(detune_ratios, i, F64_ONE);
         i = i + 1;
     }
 
-    var self = alloc(sizeof(UnisonOscillator));
+    var self = alloc_via(al, sizeof(UnisonOscillator));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     UnisonOscillator_set_waveform(self, waveform);
     UnisonOscillator_set_frequency(self, frequency);
     UnisonOscillator_set_sample_rate(self, sample_rate);
@@ -92,8 +103,10 @@ fn unison_new(waveform, frequency, num_voices, detune_cents, sample_rate) {
     UnisonOscillator_set_phases(self, phases);
     UnisonOscillator_set_detune_ratios(self, detune_ratios);
     UnisonOscillator_set_ratios_dirty(self, 1);
-    UnisonOscillator_set_gains_l(self, _naad_vec_zeros_or_stop(8));
-    UnisonOscillator_set_gains_r(self, _naad_vec_zeros_or_stop(8));
+    UnisonOscillator_set_gains_l(self, gains_l);
+    UnisonOscillator_set_gains_r(self, gains_r);
+    UnisonOscillator_set_inv_voices(self, 0);
+    UnisonOscillator_set_pan_spread(self, 0);
     UnisonOscillator_set_pan_voices(self, 0);
     UnisonOscillator_set_out_left(self, 0);
     UnisonOscillator_set_out_right(self, 0);

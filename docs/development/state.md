@@ -8,6 +8,16 @@
 `VERSION` at the repo root is the source of truth for the current number. The
 entries below are the release record.
 
+**2.3.9** — the constructors of the parts have a form that takes an `Allocator`,
+`..._a(al, ...)`: noise, filters, delays, the smoother, the ADSR, the additive synth, all
+oscillators, the LFO and the FM and ring modulators, `naad_vec_zeros` and `naad_vec_copy`
+([ADR-0012](../adr/0012-parts-take-an-allocator.md)). A program can give their memory back with
+an arena, also beside threads, and a refusal is `NAAD_ERR_ALLOCATION`. ghurni filed it for
+kiran. No result moves, over 1,792,114 values. `osc_new` and the four that build on it now report
+a refusal of their own block too, where they stopped. Everything else still takes `alloc()`.
+The tests take `thread` from the stdlib (`[test] stdlib`), the bundle doesn't. Suite:
+**44 suites / 3914 assertions**.
+
 **2.3.8** — exp and ln are ganita's correctly rounded ones, in all 19 places, so naad's results
 have the same bits on x86_64, Windows and aarch64
 ([ADR-0011](../adr/0011-exp-and-ln-are-correctly-rounded.md)). Measured over 1,009,154 values
@@ -343,7 +353,7 @@ coeffs) and per-sample heap allocations eliminated on 4 hot buffer paths
   `cyrius distlib`, and diff `lib/` against `~/.cyrius/versions/<pin>/lib`.
 - Build: `cyrius build src/main.cyr build/naad`
 - Test **everything**: bare `cyrius test` auto-discovers and runs every
-  `tests/**/*.tcyr` (measured: 43 suites at 2.3.8). This is the only test step in
+  `tests/**/*.tcyr` (measured: 44 suites at 2.3.9). This is the only test step in
   `.github/workflows/ci.yml`.
 - Test **one** suite: `cyrius test tests/<mod>.tcyr`. Both forms are real.
 - **`cyrius fmt <file>.cyr` rewrites the file in place** and prints nothing.
@@ -384,11 +394,12 @@ consumed.
   a from-scratch consumer, hisab 3.6.0 and goonj 2.4.0: 6.7.23 and 6.7.24 build, run and
   pass the bundle suite; 6.7.2, 6.7.18, 6.7.21 and 6.7.22 fail at compile time. The floor
   was 6.7.2 from 2.3.0 through 2.3.5.
-- **A refused allocation is fail-stop**, with five exceptions that report it:
+- **A refused allocation is fail-stop**, with these exceptions that report it:
   `noise_new`, `filter_biquad_with_gain`, `filter_svf_new`, `modulation_lfo_new` and
-  `naad_vec_zeros`. ADR-0006 and ADR-0010. Since 2.3.5 the stop is in the constructor that
-  made the request, never at an object's first use. Storage a constructor keeps without
-  touching goes through `_naad_alloc_or_stop`, `_naad_vec_new_or_stop` or
+  `naad_vec_zeros` (ADR-0010); since 2.3.9 every form with `_a`, and `osc_new`, `subosc_new`,
+  `hardsync_new`, `modulation_fm_new` and `modulation_ring_new` (ADR-0012). The rest is
+  ADR-0006. Since 2.3.5 the stop is in the constructor that made the request, never at an
+  object's first use. Storage a constructor keeps without touching goes through `_naad_alloc_or_stop`, `_naad_vec_new_or_stop` or
   `_naad_vec_zeros_or_stop`.
 - **goonj ends the process on a refused allocation** at sizes that depend on input, with
   `goonj: allocation refused` (its ADR-0004, since 2.1.3).
@@ -477,7 +488,8 @@ Eight repos declare naad, all on cyrius 6.7.24 (2026-12-29). dhvani, garjan, ghu
 nidhi, prani and hoosh pin 2.3.6, and vansh pins 2.3.5. hoosh and vansh take it for svara.
 None of them calls `fit_polynomial`, so 2.3.7 needs no change in any of them. kiran's port
 links naad beside kimiya, which takes 2.3.7 or later. 2.3.8 needs no change either: a consumer
-gets its bits by moving its pin.
+gets its bits by moving its pin. 2.3.9 only adds names. With it ghurni can drop its copies of
+six constructors (its ADR-013), and garjan, svara and prani those they made the same day.
 
 From 2.3.5, taking 2.3.6 means hisab 3.6.0, goonj 2.4.0 and cyrius 6.7.23 or later in the
 same step. No public name or signature moved in 2.3.6, and svara 3.14.0's sweep is
@@ -488,10 +500,10 @@ own suites were not run against it.
 
 Per-module parity tracked in [`port-audit.md`](port-audit.md). Summary:
 
-**41 / 41 modules ported — PORT COMPLETE** · **3582 assertions green across 43
-suites**, covering **all 452 public fns** (0 untested; 67 `_`-prefixed internal
+**41 / 41 modules ported — PORT COMPLETE** · **3914 assertions green across 44
+suites**, covering **all 474 public fns** (0 untested; 68 `_`-prefixed internal
 helpers are exercised through their public callers) · `dist/naad.cyr` bundle assembled and collision-audited to zero across
-all **841** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
+all **864** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
 hisab, goonj, sakshi, abaco and the whole pinned stdlib. The audit was fn-scoped
 through 2.1.2, which is how the `ERR_*` `var` collision survived three releases;
 `scripts/symbol-collision-check.sh` now enforces the wider scope in CI.
@@ -551,11 +563,17 @@ calculated outside naad, at arguments where x87 or the aarch64 software missed i
 ([ADR-0011](../adr/0011-exp-and-ln-are-correctly-rounded.md)). `cyrius test --aarch64` runs any
 suite under qemu.
 
+`tests/allocator.tcyr` runs every form with `_a` beside the plain one, out of bytes that
+arrive full of 0x41: the same words and samples, nothing from `alloc()`, an error for every
+request refused, and the same again after a thread has started
+([ADR-0012](../adr/0012-parts-take-an-allocator.md)).
+
 `tests/alloc_refused.tcyr` replaces the stdlib `alloc` with one that refuses chosen
-requests, and holds the five constructors ADR-0010 names to `NAAD_ERR_ALLOCATION`. It
-also holds their callers to passing the code on. 16 constructor cases, those behind the
-other `naad_vec_zeros` call sites and the five that kept untouched storage, must never
-report success with any one request refused, with no exceptions since 2.3.5. Nothing else
+requests, and holds the five constructors ADR-0010 names, and the five ADR-0012 added, to
+`NAAD_ERR_ALLOCATION`. It also holds their callers to passing the code on. 21 constructor
+cases, those behind the other `naad_vec_zeros` call sites, the five that kept untouched
+storage and five that go through `_naad_or_stop`, must never report success with any one
+request refused, with no exceptions since 2.3.5. Nothing else
 in the suite may define `alloc`: cycc keeps the last definition for the whole unit.
 
 ## Benchmarks

@@ -154,7 +154,9 @@ before touching `src/`. The rules you will hit immediately:
   `vec_get`/`vec_set`). f64 elements sit directly in the 8-byte slots. Buffer
   parameters (`&[f32]`, `&mut [f32]`) become a `vec` handle.
 - **Structs** via `#derive(accessors)` + `alloc(sizeof(T))`; Rust methods become
-  free functions `TypeName_verb(self, …)`.
+  free functions `TypeName_verb(self, …)`. Where a constructor has a form that takes an
+  Allocator, `..._a(al, …)`, the code is there, every request goes to `alloc_via(al, …)`
+  and is checked, and the plain name calls it with `default_alloc()` (ADR-0012).
 - **Free functions carry a `<module>_` prefix** (`filter_svf_process_sample`,
   `delay_line_read`). The distlib bundle is one flat namespace shared with hisab,
   goonj, sakshi, and the stdlib, so collision avoidance is front-loaded, not

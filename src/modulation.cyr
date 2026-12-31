@@ -72,6 +72,12 @@ struct Lfo { shape; frequency; sample_rate; phase; mode; depth; sh_value; rng; }
 # ================================================================
 #must_use
 fn modulation_lfo_new(shape, frequency, sample_rate) {
+    return modulation_lfo_new_a(default_alloc(), shape, frequency, sample_rate);
+}
+
+# modulation_lfo_new_a -- the same LFO, out of the Allocator `al` (ADR-0012).
+#must_use
+fn modulation_lfo_new_a(al, shape, frequency, sample_rate) {
     var e = validate_sample_rate(sample_rate);
     if (naad_is_err(e) == 1) { return e; }
     if (f64_lt(frequency, 0) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
@@ -84,12 +90,12 @@ fn modulation_lfo_new(shape, frequency, sample_rate) {
     if (shape > MODULATION_LFO_SAMPLE_AND_HOLD) { return NAAD_ERR_INVALID_PARAMETER; }
 
     # Seed the PRNG and take the first step for the initial S&H value.
-    var rng = alloc(8);
+    var rng = alloc_via(al, 8);
     if (rng == 0) { return NAAD_ERR_ALLOCATION; }
     store64(rng, MODULATION_SH_SEED);
     var initial_sh = xorshift32_signed_f32(rng);
 
-    var self = alloc(sizeof(Lfo));
+    var self = alloc_via(al, sizeof(Lfo));
     if (self == 0) { return NAAD_ERR_ALLOCATION; }
     Lfo_set_shape(self, shape);
     Lfo_set_frequency(self, frequency);
@@ -108,11 +114,17 @@ fn modulation_lfo_new(shape, frequency, sample_rate) {
 # ================================================================
 #must_use
 fn modulation_lfo_from_waveform(waveform, frequency, sample_rate) {
+    return modulation_lfo_from_waveform_a(default_alloc(), waveform, frequency, sample_rate);
+}
+
+# modulation_lfo_from_waveform_a -- the same LFO, out of the Allocator `al`.
+#must_use
+fn modulation_lfo_from_waveform_a(al, waveform, frequency, sample_rate) {
     var shape = MODULATION_LFO_SINE;
     if (waveform == WAVEFORM_TRIANGLE) { shape = MODULATION_LFO_TRIANGLE; }
     if (waveform == WAVEFORM_SQUARE) { shape = MODULATION_LFO_SQUARE; }
     if (waveform == WAVEFORM_SAW) { shape = MODULATION_LFO_SAW_DOWN; }
-    return modulation_lfo_new(shape, frequency, sample_rate);
+    return modulation_lfo_new_a(al, shape, frequency, sample_rate);
 }
 
 # ================================================================
@@ -244,18 +256,26 @@ struct FmModulator { carrier; modulator; mod_index; carrier_base_freq; }
 
 # ================================================================
 # modulation_fm_new -- construct. Both operators are sine oscillators. Returns
-# the struct pointer on success or a negative NAAD_ERR_* on invalid sr/frequency.
+# the struct pointer on success or a negative NAAD_ERR_* on invalid sr/frequency,
+# or NAAD_ERR_ALLOCATION when an allocation is refused.
 # ================================================================
 #must_use
 fn modulation_fm_new(carrier_freq, mod_freq, mod_index, sample_rate) {
+    return modulation_fm_new_a(default_alloc(), carrier_freq, mod_freq, mod_index, sample_rate);
+}
+
+# modulation_fm_new_a -- the same pair, out of the Allocator `al` (ADR-0012).
+#must_use
+fn modulation_fm_new_a(al, carrier_freq, mod_freq, mod_index, sample_rate) {
     var e = validate_sample_rate(sample_rate);
     if (naad_is_err(e) == 1) { return e; }
-    var carrier = osc_new(WAVEFORM_SINE, carrier_freq, sample_rate);
+    var carrier = osc_new_a(al, WAVEFORM_SINE, carrier_freq, sample_rate);
     if (naad_is_err(carrier) == 1) { return carrier; }
-    var modulator = osc_new(WAVEFORM_SINE, mod_freq, sample_rate);
+    var modulator = osc_new_a(al, WAVEFORM_SINE, mod_freq, sample_rate);
     if (naad_is_err(modulator) == 1) { return modulator; }
 
-    var self = alloc(sizeof(FmModulator));
+    var self = alloc_via(al, sizeof(FmModulator));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     FmModulator_set_carrier(self, carrier);
     FmModulator_set_modulator(self, modulator);
     FmModulator_set_mod_index(self, mod_index);
@@ -327,14 +347,22 @@ struct RingModulator { modulator; }
 
 # ================================================================
 # modulation_ring_new -- construct. Returns the struct pointer on success or a
-# negative NAAD_ERR_* on invalid frequency/sample_rate.
+# negative NAAD_ERR_* on invalid frequency/sample_rate, or NAAD_ERR_ALLOCATION when
+# an allocation is refused.
 # ================================================================
 #must_use
 fn modulation_ring_new(waveform, mod_freq, sample_rate) {
-    var modulator = osc_new(waveform, mod_freq, sample_rate);
+    return modulation_ring_new_a(default_alloc(), waveform, mod_freq, sample_rate);
+}
+
+# modulation_ring_new_a -- the same modulator, out of the Allocator `al` (ADR-0012).
+#must_use
+fn modulation_ring_new_a(al, waveform, mod_freq, sample_rate) {
+    var modulator = osc_new_a(al, waveform, mod_freq, sample_rate);
     if (naad_is_err(modulator) == 1) { return modulator; }
 
-    var self = alloc(sizeof(RingModulator));
+    var self = alloc_via(al, sizeof(RingModulator));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     RingModulator_set_modulator(self, modulator);
     return self;
 }

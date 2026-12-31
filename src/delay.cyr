@@ -40,11 +40,21 @@ fn delay_len_overflows(samples) {
 # passes through here, so this is the one test no caller can skip.
 #must_use
 fn delay_line_new(max_delay_samples) {
+    return _naad_or_stop(delay_line_new_a(default_alloc(), max_delay_samples));
+}
+
+# delay_line_new_a -- the same line, out of the Allocator `al`, or
+# NAAD_ERR_ALLOCATION when it has nothing left (ADR-0012).
+#must_use
+fn delay_line_new_a(al, max_delay_samples) {
     var size = max_delay_samples;
     if (size < 1) { size = 1; }
     if (size > VEC_CAP_MAX) { return NAAD_ERR_BUFFER_OVERFLOW; }
-    var dl = alloc(sizeof(DelayLine));
-    DelayLine_set_buffer(dl, _naad_vec_zeros_or_stop(size));
+    var dl = alloc_via(al, sizeof(DelayLine));
+    if (dl == 0) { return NAAD_ERR_ALLOCATION; }
+    var buffer = naad_vec_zeros_a(al, size);
+    if (buffer == 0) { return NAAD_ERR_ALLOCATION; }
+    DelayLine_set_buffer(dl, buffer);
     DelayLine_set_write_pos(dl, 0);
     DelayLine_set_max_delay_samples(dl, size);
     return dl;
@@ -134,9 +144,17 @@ struct CombFilter { delay_line; feedback; delay_samples; }
 # pointer, or NAAD_ERR_BUFFER_OVERFLOW for a length delay_line_new refuses.
 #must_use
 fn comb_filter_new(delay_samples, feedback) {
-    var dl = delay_line_new(delay_samples);
+    return _naad_or_stop(comb_filter_new_a(default_alloc(), delay_samples, feedback));
+}
+
+# comb_filter_new_a -- the same filter, out of the Allocator `al`, or
+# NAAD_ERR_ALLOCATION when it has nothing left.
+#must_use
+fn comb_filter_new_a(al, delay_samples, feedback) {
+    var dl = delay_line_new_a(al, delay_samples);
     if (naad_is_err(dl) == 1) { return dl; }
-    var cf = alloc(sizeof(CombFilter));
+    var cf = alloc_via(al, sizeof(CombFilter));
+    if (cf == 0) { return NAAD_ERR_ALLOCATION; }
     CombFilter_set_delay_line(cf, dl);
     CombFilter_set_feedback(cf, f64_clamp(feedback, DELAY_STABLE_LO, DELAY_STABLE_HI));
     CombFilter_set_delay_samples(cf, f64_from(delay_samples));
@@ -213,9 +231,17 @@ struct AllpassDelay { delay_line; coefficient; delay_samples; }
 # the pointer, or NAAD_ERR_BUFFER_OVERFLOW for a length delay_line_new refuses.
 #must_use
 fn allpass_delay_new(delay_samples, coefficient) {
-    var dl = delay_line_new(delay_samples);
+    return _naad_or_stop(allpass_delay_new_a(default_alloc(), delay_samples, coefficient));
+}
+
+# allpass_delay_new_a -- the same allpass, out of the Allocator `al`, or
+# NAAD_ERR_ALLOCATION when it has nothing left.
+#must_use
+fn allpass_delay_new_a(al, delay_samples, coefficient) {
+    var dl = delay_line_new_a(al, delay_samples);
     if (naad_is_err(dl) == 1) { return dl; }
-    var ap = alloc(sizeof(AllpassDelay));
+    var ap = alloc_via(al, sizeof(AllpassDelay));
+    if (ap == 0) { return NAAD_ERR_ALLOCATION; }
     AllpassDelay_set_delay_line(ap, dl);
     AllpassDelay_set_coefficient(ap, f64_clamp(coefficient, DELAY_STABLE_LO, DELAY_STABLE_HI));
     AllpassDelay_set_delay_samples(ap, f64_from(delay_samples));

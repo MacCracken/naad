@@ -95,7 +95,10 @@ constructors report the refusal instead: `noise_new`, `filter_biquad_with_gain`,
 `naad_vec_zeros` returns 0
 ([ADR-0010](docs/adr/0010-five-constructors-report-a-refused-allocation.md)). Since 2.3.5
 every other refusal stops inside the constructor that made the request. Before that, five
-constructors could build an object that stopped at its first sample instead.
+constructors could build an object that stopped at its first sample instead. Since 2.3.9
+the five that make an oscillator report it as well, and so does every form that takes an
+Allocator, `..._a(al, ...)`
+([ADR-0012](docs/adr/0012-parts-take-an-allocator.md)).
 
 2.3.4 also closed a heap overrun in `naad_vec_zeros(n)`, which is public: `n * 8` was
 never bounded, so `n = 2^61 + 1` allocated 8 bytes and zeroed 2^61 slots past them. It

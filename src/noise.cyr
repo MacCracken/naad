@@ -8,7 +8,7 @@
 # stdlib vec of 16 f64. serde round-trip test dropped.
 #
 # Requires (from the build/test unit): stdlib alloc/vec + math (F64_ONE/TWO,
-# f64_add/sub/mul/div/neg/clamp/from), error.cyr (naad_vec_zeros) and dsp_util
+# f64_add/sub/mul/div/neg/clamp/from), error.cyr (naad_vec_zeros_a) and dsp_util
 # (xorshift32_signed_f32, U32_MASK). The module file itself has no `include` lines.
 
 # ================================================================
@@ -48,13 +48,19 @@ struct NoiseGenerator { noise_type; rng; pink_octaves; pink_counter; pink_runnin
 # ================================================================
 #must_use
 fn noise_new(noise_type, seed) {
-    var rng = alloc(8);
+    return noise_new_a(default_alloc(), noise_type, seed);
+}
+
+# noise_new_a -- the same generator, out of the Allocator `al` (ADR-0012).
+#must_use
+fn noise_new_a(al, noise_type, seed) {
+    var rng = alloc_via(al, 8);
     if (rng == 0) { return NAAD_ERR_ALLOCATION; }
     var state = seed;
     if (state == 0) { state = 1; }
     store64(rng, state);
 
-    var pink_octaves = naad_vec_zeros(NOISE_PINK_OCTAVES);
+    var pink_octaves = naad_vec_zeros_a(al, NOISE_PINK_OCTAVES);
     if (pink_octaves == 0) { return NAAD_ERR_ALLOCATION; }
 
     var pink_running_sum = 0;
@@ -68,7 +74,7 @@ fn noise_new(noise_type, seed) {
         }
     }
 
-    var g = alloc(sizeof(NoiseGenerator));
+    var g = alloc_via(al, sizeof(NoiseGenerator));
     if (g == 0) { return NAAD_ERR_ALLOCATION; }
     NoiseGenerator_set_noise_type(g, noise_type);
     NoiseGenerator_set_rng(g, rng);

@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.9] - Parts in memory that can be given back
+
+2026-12-31. The constructors of the parts a synth is made of take an `Allocator`, which closes the
+issue ghurni filed for kiran. No result moves, no signature, dependency or pin changes, and the
+consumer floor stays cyrius 6.7.23. Suite: **44 suites / 3,914 assertions**.
+
+### Added
+
+- **`..._a(al, ...)` beside 22 constructors**
+  ([ADR-0012](docs/adr/0012-parts-take-an-allocator.md),
+  [issue](docs/development/issues/archived/2026-12-31-constructors-that-take-an-allocator.md)). All
+  they need comes from the Allocator `al`, and comes back when that is reset. `alloc()` keeps
+  everything to the end of the program, and `alloc_push`, which can lead it elsewhere, refuses for
+  good once a thread has started. The plain names pass `default_alloc()`.
+  - vecs: `naad_vec_zeros_a`, `naad_vec_copy_a`
+  - noise and filters: `noise_new_a`, `filter_biquad_new_a`, `filter_biquad_with_gain_a`,
+    `filter_svf_new_a`
+  - delays: `delay_line_new_a`, `comb_filter_new_a`, `allpass_delay_new_a`
+  - oscillators: `osc_new_a`, `subosc_new_a`, `hardsync_new_a`, `unison_new_a`,
+    `additive_partial_new_a`, `additive_new_a`
+  - modulation: `modulation_lfo_new_a`, `modulation_lfo_from_waveform_a`, `modulation_fm_new_a`,
+    `modulation_ring_new_a`
+  - `smoothing_new_a`, `envelope_adsr_new_a`, `envelope_adsr_with_sample_rate_a`
+- Each of them answers `NAAD_ERR_ALLOCATION` when `al` has nothing left, the two vecs 0. None ends
+  the process.
+- `tests/allocator.tcyr`, 288 assertions. Each form is held to the plain one, word for word and
+  sample for sample, out of bytes that arrive full of 0x41, while `alloc_used()` stands still. Each
+  request is refused in turn, alone and with all after it. Then all of them are built two hundred
+  times in one arena after a thread has started. Undoing any one of the 64 places that ask or
+  check makes it fail.
+
+### Changed
+
+- **`osc_new`, `subosc_new`, `hardsync_new`, `modulation_fm_new` and `modulation_ring_new` report a
+  refused allocation** as `NAAD_ERR_ALLOCATION`, whichever it was. They reported a refused noise
+  generator already and stopped the process at a block of their own. The other plain names stop at
+  a refusal as they did.
+- `additive_new` allocates its list of partials once, at its length.
+- The tests take `thread` from the stdlib, through `[test] stdlib`. The library and its bundle don't.
+
+### Verified
+
+- 1,792,114 values, from every constructor above and from fourteen generators built of them (reverb,
+  chorus, flanger, phaser, de-esser, subtractive voice, plucked string, waveguide, vocoder, snare,
+  hi-hat, formant synth, graphic EQ, FM), are those of 2.3.8, bit for bit.
+- All 44 suites pass on x86_64 and on aarch64 under qemu, and `tests/allocator.tcyr` on Windows
+  under wine as well. `cyrius audit` exits 0, and `cyrius deny`, `cyrius fuzz`, the collision gate,
+  `cyrius deps --locked` and `cyrius distlib --check` all pass.
+- **What still takes `alloc()`**: everything that is built of the parts, and the spectral functions.
+  ADR-0012 lists it, and the roadmap has it for the consumer that needs it.
+
 ## [2.3.8] - The same bits on every target
 
 2026-12-31. naad's own results no longer depend on the processor in their last digit, which

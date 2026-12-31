@@ -1,0 +1,433 @@
+# allocator.tcyr -- the ..._a forms: all memory from the Allocator a caller hands
+# in (2.3.9, ADR-0012).
+#
+# kiran makes a synth for each sound somebody hears and gives its memory back at
+# the end. The synths are made of naad's parts, so a part has to take all it needs
+# from that Allocator, sound as the one without `_a` does, and answer with an error
+# when there is nothing left. alloc_used() counts what the global heap gave out: it
+# must stand still.
+#
+# Each case builds one part, folds every word of it into a hash, runs it and folds
+# its samples and its words again. A pointer is followed, not folded.
+
+include "lib/hisab.cyr"
+include "lib/goonj.cyr"
+include "dist/naad.cyr"
+
+alloc_init();
+var SR = f64_from(44100);
+var HZ = f64_from(440);
+
+# ================================================================
+# An Allocator whose bytes arrive full of 0x41. After al_left requests it refuses:
+# every one from there on, or with al_once the next one alone. al_asked counts them.
+# ================================================================
+var AL_BYTES = 0x100000;    # 1 MiB
+var al_base = alloc(AL_BYTES);
+var al_at = 0;
+var al_left = 0 - 1;        # requests until the refusals begin; below 0, none come
+var al_once = 0;
+var al_asked = 0;
+
+# al_alloc(state, size) -- the next `size` bytes, all 0x41, or 0.
+fn al_alloc(state, size) {
+    al_asked = al_asked + 1;
+    if (al_left == 0) {
+        if (al_once == 1) { al_left = 0 - 1; }
+        return 0;
+    }
+    if (al_left > 0) { al_left = al_left - 1; }
+    if (size <= 0) { return 0; }
+    var n = (size + 15) & (0 - 16);
+    if (al_at + n > AL_BYTES) { return 0; }
+    var p = al_base + al_at;
+    al_at = al_at + n;
+    memset(p, 0x41, n);
+    return p;
+}
+# al_realloc(...) -- a fresh block with the old bytes copied in.
+fn al_realloc(state, old, old_size, new_size) {
+    var p = al_alloc(state, new_size);
+    if (p == 0) { return 0; }
+    var keep = old_size;
+    if (new_size < keep) { keep = new_size; }
+    if (old != 0) { memcpy(p, old, keep); }
+    return p;
+}
+# al_free(...) -- keeps everything until the reset, as an arena does.
+fn al_free(state, p) { return 0; }
+# al_reset(state) -- hand the same bytes out again.
+fn al_reset(state) { al_at = 0; return 0; }
+var AL = allocator_new(&al_alloc, &al_realloc, &al_free, &al_reset, 0);
+
+# al_open(left) -- everything back, and refusals after `left` requests.
+fn al_open(left) {
+    reset_via(AL);
+    al_left = left;
+    al_asked = 0;
+    return AL;
+}
+
+# ================================================================
+# FNV-1a over 64-bit words, and every word of each kind of part.
+# ================================================================
+var hash = 0;
+# mix_word(v) -- fold v into the hash.
+fn mix_word(v) { hash = (hash ^ v) * 0x100000001B3; return 0; }
+# mix_vec(v) -- fold a vec's length and every element in.
+fn mix_vec(v) {
+    mix_word(vec_len(v));
+    for (var i = 0; i < vec_len(v); i = i + 1) { mix_word(vec_get(v, i)); }
+    return 0;
+}
+# mix_part(p, size, skip) -- fold a struct in, but for the fields `skip` has a bit for.
+fn mix_part(p, size, skip) {
+    for (var i = 0; i < size / 8; i = i + 1) {
+        if (((skip >> i) & 1) == 0) { mix_word(load64(p + i * 8)); }
+    }
+    return 0;
+}
+# mix_noise(g) -- a noise generator, its random state and its octaves.
+fn mix_noise(g) {
+    mix_part(g, sizeof(NoiseGenerator), 0x6);
+    mix_word(load64(NoiseGenerator_rng(g)));
+    return mix_vec(NoiseGenerator_pink_octaves(g));
+}
+# mix_osc(o) -- an oscillator, and its noise where it has one.
+fn mix_osc(o) {
+    mix_part(o, sizeof(Oscillator), 1 << 5);
+    if (Oscillator_noise_gen(o) != 0) { mix_noise(Oscillator_noise_gen(o)); }
+    return 0;
+}
+# mix_line(dl) -- a delay line and its samples.
+fn mix_line(dl) {
+    mix_part(dl, sizeof(DelayLine), 1);
+    return mix_vec(DelayLine_buffer(dl));
+}
+
+# ================================================================
+# The parts, by number. `al` 0 means the form without `_a`.
+# ================================================================
+var P_WHITE = 0;
+var P_PINK = 1;
+var P_BROWN = 2;
+var P_BIQUAD = 3;
+var P_BIQUAD_GAIN = 4;
+var P_SVF = 5;
+var P_LFO = 6;
+var P_LFO_HOLD = 7;
+var P_LFO_WAVEFORM = 8;
+var P_FM = 9;
+var P_RING = 10;
+var P_LINE = 11;
+var P_COMB = 12;
+var P_ALLPASS = 13;
+var P_SMOOTHER = 14;
+var P_ADSR = 15;
+var P_ADSR_RATE = 16;
+var P_PARTIAL = 17;
+var P_ADDITIVE = 18;
+var P_ADDITIVE_FULL = 19;
+var P_OSC = 20;
+var P_OSC_NOISE = 21;
+var P_SUB = 22;
+var P_SYNC = 23;
+var P_UNISON = 24;
+var P_ZEROS = 25;
+var P_ZEROS_LONG = 26;
+var P_COPY = 27;
+var P_OSC_WHITE = 28;
+var P_COUNT = 29;
+
+var copied = vec_new();
+for (var i = 0; i < 40; i = i + 1) { vec_push(copied, f64_div(F64_ONE, f64_from(i + 1))); }
+
+# plain(which) -- the part from the constructor without `_a`.
+fn plain(which) {
+    if (which <= P_BROWN) { return noise_new(which, 41 * which); }
+    if (which == P_BIQUAD) { return filter_biquad_new(NAAD_FILTER_BANDPASS, SR, HZ, 1.5); }
+    if (which == P_BIQUAD_GAIN) { return filter_biquad_with_gain(NAAD_FILTER_PEAK, SR, HZ, 1.5, 6.0); }
+    if (which == P_SVF) { return filter_svf_new(HZ, 0.7, SR); }
+    if (which == P_LFO) { return modulation_lfo_new(MODULATION_LFO_TRIANGLE, 300.0, SR); }
+    if (which == P_LFO_HOLD) { return modulation_lfo_new(MODULATION_LFO_SAMPLE_AND_HOLD, 3000.0, SR); }
+    if (which == P_LFO_WAVEFORM) { return modulation_lfo_from_waveform(WAVEFORM_SAW, 300.0, SR); }
+    if (which == P_FM) { return modulation_fm_new(HZ, 110.0, 2.5, SR); }
+    if (which == P_RING) { return modulation_ring_new(WAVEFORM_PINK_NOISE, HZ, SR); }
+    if (which == P_LINE) { return delay_line_new(37); }
+    if (which == P_COMB) { return comb_filter_new(21, 0.6); }
+    if (which == P_ALLPASS) { return allpass_delay_new(9, 0.5); }
+    if (which == P_SMOOTHER) { return smoothing_new(0.01, SR, 0.25); }
+    if (which == P_ADSR) { return envelope_adsr_new(0.001, 0.001, 0.5, 0.001); }
+    if (which == P_ADSR_RATE) { return envelope_adsr_with_sample_rate(0.001, 0.002, 0.5, 0.001, 8000.0); }
+    if (which == P_PARTIAL) { return additive_partial_new(2.0, 0.5, 0.25); }
+    if (which == P_ADDITIVE) { return additive_new(HZ, 5, SR); }
+    if (which == P_ADDITIVE_FULL) { return additive_new(HZ, 1000, SR); }
+    if (which == P_OSC) { return osc_new(WAVEFORM_TRIANGLE, HZ, SR); }
+    if (which == P_OSC_NOISE) { return osc_new(WAVEFORM_PINK_NOISE, HZ, SR); }
+    if (which == P_SUB) { return subosc_new(WAVEFORM_SQUARE, HZ, SUBOCT_DOWN2, SR); }
+    if (which == P_SYNC) { return hardsync_new(HZ, 700.0, WAVEFORM_BROWN_NOISE, SR); }
+    if (which == P_UNISON) { return unison_new(WAVEFORM_SAW, HZ, 5, 12.0, SR); }
+    if (which == P_ZEROS) { return naad_vec_zeros(5); }
+    if (which == P_ZEROS_LONG) { return naad_vec_zeros(100); }
+    if (which == P_OSC_WHITE) { return osc_new(WAVEFORM_WHITE_NOISE, HZ, SR); }
+    return naad_vec_copy(copied);
+}
+# part(al, which) -- the same part out of `al`.
+fn part(al, which) {
+    if (al == 0) { return plain(which); }
+    if (which <= P_BROWN) { return noise_new_a(al, which, 41 * which); }
+    if (which == P_BIQUAD) { return filter_biquad_new_a(al, NAAD_FILTER_BANDPASS, SR, HZ, 1.5); }
+    if (which == P_BIQUAD_GAIN) { return filter_biquad_with_gain_a(al, NAAD_FILTER_PEAK, SR, HZ, 1.5, 6.0); }
+    if (which == P_SVF) { return filter_svf_new_a(al, HZ, 0.7, SR); }
+    if (which == P_LFO) { return modulation_lfo_new_a(al, MODULATION_LFO_TRIANGLE, 300.0, SR); }
+    if (which == P_LFO_HOLD) { return modulation_lfo_new_a(al, MODULATION_LFO_SAMPLE_AND_HOLD, 3000.0, SR); }
+    if (which == P_LFO_WAVEFORM) { return modulation_lfo_from_waveform_a(al, WAVEFORM_SAW, 300.0, SR); }
+    if (which == P_FM) { return modulation_fm_new_a(al, HZ, 110.0, 2.5, SR); }
+    if (which == P_RING) { return modulation_ring_new_a(al, WAVEFORM_PINK_NOISE, HZ, SR); }
+    if (which == P_LINE) { return delay_line_new_a(al, 37); }
+    if (which == P_COMB) { return comb_filter_new_a(al, 21, 0.6); }
+    if (which == P_ALLPASS) { return allpass_delay_new_a(al, 9, 0.5); }
+    if (which == P_SMOOTHER) { return smoothing_new_a(al, 0.01, SR, 0.25); }
+    if (which == P_ADSR) { return envelope_adsr_new_a(al, 0.001, 0.001, 0.5, 0.001); }
+    if (which == P_ADSR_RATE) { return envelope_adsr_with_sample_rate_a(al, 0.001, 0.002, 0.5, 0.001, 8000.0); }
+    if (which == P_PARTIAL) { return additive_partial_new_a(al, 2.0, 0.5, 0.25); }
+    if (which == P_ADDITIVE) { return additive_new_a(al, HZ, 5, SR); }
+    if (which == P_ADDITIVE_FULL) { return additive_new_a(al, HZ, 1000, SR); }
+    if (which == P_OSC) { return osc_new_a(al, WAVEFORM_TRIANGLE, HZ, SR); }
+    if (which == P_OSC_NOISE) { return osc_new_a(al, WAVEFORM_PINK_NOISE, HZ, SR); }
+    if (which == P_SUB) { return subosc_new_a(al, WAVEFORM_SQUARE, HZ, SUBOCT_DOWN2, SR); }
+    if (which == P_SYNC) { return hardsync_new_a(al, HZ, 700.0, WAVEFORM_BROWN_NOISE, SR); }
+    if (which == P_UNISON) { return unison_new_a(al, WAVEFORM_SAW, HZ, 5, 12.0, SR); }
+    if (which == P_ZEROS) { return naad_vec_zeros_a(al, 5); }
+    if (which == P_ZEROS_LONG) { return naad_vec_zeros_a(al, 100); }
+    if (which == P_OSC_WHITE) { return osc_new_a(al, WAVEFORM_WHITE_NOISE, HZ, SR); }
+    return naad_vec_copy_a(al, copied);
+}
+
+# mix_whole(which, p) -- every word of a part.
+fn mix_whole(which, p) {
+    if (which <= P_BROWN) { return mix_noise(p); }
+    if (which <= P_BIQUAD_GAIN) { return mix_part(p, sizeof(BiquadFilter), 0); }
+    if (which == P_SVF) { return mix_part(p, sizeof(StateVariableFilter), 0); }
+    if (which <= P_LFO_WAVEFORM) {
+        mix_part(p, sizeof(Lfo), 1 << 7);
+        return mix_word(load64(Lfo_rng(p)));
+    }
+    if (which == P_FM) {
+        mix_part(p, sizeof(FmModulator), 0x3);
+        mix_osc(FmModulator_carrier(p));
+        return mix_osc(FmModulator_modulator(p));
+    }
+    if (which == P_RING) { return mix_osc(RingModulator_modulator(p)); }
+    if (which == P_LINE) { return mix_line(p); }
+    if (which == P_COMB) {
+        mix_part(p, sizeof(CombFilter), 1);
+        return mix_line(CombFilter_delay_line(p));
+    }
+    if (which == P_ALLPASS) {
+        mix_part(p, sizeof(AllpassDelay), 1);
+        return mix_line(AllpassDelay_delay_line(p));
+    }
+    if (which == P_SMOOTHER) { return mix_part(p, sizeof(ParamSmoother), 0); }
+    if (which <= P_ADSR_RATE) { return mix_part(p, sizeof(Adsr), 0); }
+    if (which == P_PARTIAL) { return mix_part(p, sizeof(Partial), 0); }
+    if (which <= P_ADDITIVE_FULL) {
+        mix_part(p, sizeof(AdditiveSynth), 0x6);
+        var partials = AdditiveSynth_partials(p);
+        mix_word(vec_len(partials));
+        for (var i = 0; i < vec_len(partials); i = i + 1) { mix_part(vec_get(partials, i), sizeof(Partial), 0); }
+        return mix_vec(AdditiveSynth_phases(p));
+    }
+    if (which <= P_OSC_NOISE) { return mix_osc(p); }
+    if (which == P_SUB) {
+        mix_part(p, sizeof(SubOscillator), 1);
+        return mix_osc(SubOscillator_osc(p));
+    }
+    if (which == P_SYNC) {
+        mix_osc(HardSync_master(p));
+        return mix_osc(HardSync_slave(p));
+    }
+    if (which == P_UNISON) {
+        mix_part(p, sizeof(UnisonOscillator), 0x6C0);
+        mix_vec(UnisonOscillator_phases(p));
+        mix_vec(UnisonOscillator_detune_ratios(p));
+        mix_vec(UnisonOscillator_gains_l(p));
+        return mix_vec(UnisonOscillator_gains_r(p));
+    }
+    if (which == P_OSC_WHITE) { return mix_osc(p); }
+    return mix_vec(p);
+}
+
+# step(which, p, i) -- one sample out of a part, or 0 where it has none to give.
+fn step(which, p, i) {
+    var x = f64_mul(f64_from(i % 7 - 3), 0.25);
+    if (which <= P_BROWN) { return noise_next_sample(p); }
+    if (which <= P_BIQUAD_GAIN) { return filter_biquad_process_sample(p, x); }
+    if (which == P_SVF) { return filter_svf_process_sample_lowpass(p, x); }
+    if (which <= P_LFO_WAVEFORM) { return modulation_lfo_next_value(p); }
+    if (which == P_FM) { return modulation_fm_next_sample(p); }
+    if (which == P_RING) { return modulation_ring_process_sample(p, x); }
+    if (which == P_LINE) {
+        delay_line_write(p, x);
+        return delay_line_read(p, 11.5);
+    }
+    if (which == P_COMB) { return comb_filter_process_sample(p, x); }
+    if (which == P_ALLPASS) { return allpass_delay_process_sample(p, x); }
+    if (which == P_SMOOTHER) {
+        smoothing_set_target(p, x);
+        return smoothing_next_value(p);
+    }
+    if (which <= P_ADSR_RATE) {
+        if (i == 0) { envelope_adsr_gate_on(p); }
+        if (i == 120) { envelope_adsr_gate_off(p); }
+        return envelope_adsr_next_value(p);
+    }
+    if (which == P_PARTIAL) { return 0; }
+    if (which <= P_ADDITIVE_FULL) { return additive_next_sample(p); }
+    if (which <= P_OSC_NOISE) { return osc_next_sample(p); }
+    if (which == P_SUB) { return subosc_next_sample(p); }
+    if (which == P_SYNC) { return hardsync_next_sample(p); }
+    if (which == P_UNISON) { return unison_next_sample(p); }
+    if (which == P_OSC_WHITE) { return osc_next_sample(p); }
+    return 0;
+}
+
+# run(al, which) -- build a part and fold in its words, 200 samples and its words
+# again. Returns 0, or what the constructor answered instead of a part.
+fn run(al, which) {
+    hash = 0xCBF29CE484222325;
+    var p = part(al, which);
+    if (p <= 0) {
+        if (p == 0) { return NAAD_ERR_ALLOCATION; }
+        return p;
+    }
+    mix_whole(which, p);
+    for (var i = 0; i < 200; i = i + 1) { mix_word(step(which, p, i)); }
+    mix_whole(which, p);
+    return 0;
+}
+
+# held(name, which) -- the part out of AL is the plain one to the last bit, twice over
+# the same bytes, and takes nothing from the global heap or, once it is built, from
+# AL. Then each request is refused in turn, alone and with all after it.
+fn held(name, which) {
+    assert_eq(run(0, which), 0, name);
+    var want = hash;
+    var before = alloc_used();
+    assert_eq(run(al_open(0 - 1), which), 0, "out of the Allocator");
+    assert_eq(hash, want, "the same words and samples");
+    var needs = al_asked;
+    assert_eq(run(al_open(needs), which), 0, "again, with nothing to spare");
+    assert_eq(hash, want, "the same");
+    assert_eq(al_asked, needs, "and it asks for nothing more");
+    var wrong = 0;
+    for (var n = 0; n < needs; n = n + 1) {
+        if (run(al_open(n), which) != NAAD_ERR_ALLOCATION) { wrong = wrong + 1; }
+        al_once = 1;
+        if (run(al_open(n), which) != NAAD_ERR_ALLOCATION) { wrong = wrong + 1; }
+        al_once = 0;
+    }
+    assert_gte(needs, 1, "it asked for memory");
+    assert_eq(wrong, 0, "every refusal is told");
+    assert_eq(alloc_used() - before, 0, "nothing came from alloc()");
+    return 0;
+}
+
+test_group("noise");
+held("white noise", P_WHITE);
+held("pink noise", P_PINK);
+held("brown noise", P_BROWN);
+test_group("filters");
+held("a biquad", P_BIQUAD);
+held("a biquad with gain", P_BIQUAD_GAIN);
+held("a state variable filter", P_SVF);
+test_group("modulation");
+held("an LFO", P_LFO);
+held("sample and hold", P_LFO_HOLD);
+held("an LFO from a waveform", P_LFO_WAVEFORM);
+held("frequency modulation", P_FM);
+held("a ring modulator of noise", P_RING);
+test_group("delays");
+held("a delay line", P_LINE);
+held("a comb", P_COMB);
+held("an allpass", P_ALLPASS);
+test_group("smoother and envelope");
+held("a smoother", P_SMOOTHER);
+held("an ADSR", P_ADSR);
+held("an ADSR at a rate of its own", P_ADSR_RATE);
+test_group("additive");
+held("a partial", P_PARTIAL);
+held("five partials", P_ADDITIVE);
+held("as many as there can be", P_ADDITIVE_FULL);
+test_group("oscillators");
+held("a triangle", P_OSC);
+held("one of pink noise", P_OSC_NOISE);
+held("one of white noise", P_OSC_WHITE);
+held("a sub-oscillator", P_SUB);
+held("hard sync", P_SYNC);
+held("unison", P_UNISON);
+test_group("vecs");
+held("five zeros", P_ZEROS);
+held("a hundred zeros", P_ZEROS_LONG);
+held("a copy", P_COPY);
+
+# ================================================================
+test_group("what the plain names refuse, these refuse with the same code, and take nothing");
+var al = al_open(0 - 1);
+var NAN = 0x7FF8000000000000;
+assert_eq(filter_biquad_new_a(al, NAAD_FILTER_BANDPASS, 0, HZ, F64_ONE), NAAD_ERR_INVALID_SAMPLE_RATE,
+  "a biquad at no rate");
+assert_eq(filter_biquad_new_a(al, NAAD_FILTER_BANDPASS, SR, SR, F64_ONE), NAAD_ERR_INVALID_FREQUENCY, "above Nyquist");
+assert_eq(filter_biquad_with_gain_a(al, 8, SR, HZ, F64_ONE, 0), NAAD_ERR_INVALID_PARAMETER, "of no type");
+assert_eq(filter_svf_new_a(al, HZ, 0, SR), NAAD_ERR_INVALID_PARAMETER, "an SVF of no width");
+assert_eq(modulation_lfo_new_a(al, 9, F64_ONE, SR), NAAD_ERR_INVALID_PARAMETER, "an LFO of no shape");
+assert_eq(modulation_lfo_from_waveform_a(al, WAVEFORM_SAW, NAN, SR), NAAD_ERR_INVALID_PARAMETER, "at a NaN rate");
+assert_eq(modulation_fm_new_a(al, SR, HZ, F64_ONE, SR), NAAD_ERR_INVALID_FREQUENCY, "FM above Nyquist");
+assert_eq(modulation_ring_new_a(al, 99, HZ, SR), NAAD_ERR_INVALID_PARAMETER, "a ring of no waveform");
+assert_eq(delay_line_new_a(al, VEC_CAP_MAX + 1), NAAD_ERR_BUFFER_OVERFLOW, "a line too long");
+assert_eq(comb_filter_new_a(al, VEC_CAP_MAX + 1, 0), NAAD_ERR_BUFFER_OVERFLOW, "a comb too long");
+assert_eq(allpass_delay_new_a(al, VEC_CAP_MAX + 1, 0), NAAD_ERR_BUFFER_OVERFLOW, "an allpass too long");
+assert_eq(envelope_adsr_new_a(al, 0, 0, F64_TWO, 0), NAAD_ERR_INVALID_PARAMETER, "a sustain above 1");
+assert_eq(envelope_adsr_with_sample_rate_a(al, 0, 0, 0, 0, NAN), NAAD_ERR_INVALID_SAMPLE_RATE, "an ADSR at a NaN rate");
+assert_eq(additive_new_a(al, 0, 4, SR), NAAD_ERR_INVALID_FREQUENCY, "partials of nothing");
+assert_eq(osc_new_a(al, 0 - 1, HZ, SR), NAAD_ERR_INVALID_PARAMETER, "an oscillator of no waveform");
+assert_eq(subosc_new_a(al, WAVEFORM_SAW, HZ, 7, SR), NAAD_ERR_INVALID_PARAMETER, "a sub-oscillator of no octave");
+assert_eq(unison_new_a(al, WAVEFORM_SAW, SR, 3, 0, SR), NAAD_ERR_INVALID_FREQUENCY, "unison above Nyquist");
+assert_eq(naad_vec_zeros_a(al, 0 - 1), 0, "fewer zeros than none");
+assert_eq(naad_vec_zeros_a(al, VEC_CAP_MAX + 1), 0, "more than a vec holds");
+assert_eq(al_asked, 0, "none of them asked for memory");
+assert_eq(hardsync_new_a(al, HZ, HZ, 99, SR), NAAD_ERR_INVALID_PARAMETER, "a slave of no waveform");
+assert_eq(vec_len(naad_vec_zeros_a(al, 0)), 0, "no zeros are an empty vec");
+
+# ================================================================
+test_group("beside threads: every part, two hundred times in one arena");
+# alloc_push leads alloc() into an arena, and refuses for good from the first
+# thread on. The forms with `_a` don't need it.
+# worker(arg) -- what the thread does.
+fn worker(arg) { return 0; }
+var arena = arena_allocator(0x10000);
+assert_eq(alloc_push(arena), 0, "without threads alloc() can be led into an arena");
+alloc_pop();
+var thread = thread_create(&worker, 0);
+assert(thread != 0, "a thread starts");
+thread_join(thread);
+assert_eq(alloc_push(arena), 0 - 1, "and now it can't any more");
+var wants: i64[29];
+for (var k = 0; k < P_COUNT; k = k + 1) {
+    run(0, k);
+    wants[k] = hash;
+}
+var used = alloc_used();
+var failed = 0;
+for (var turn = 0; turn < 200; turn = turn + 1) {
+    for (var k = 0; k < P_COUNT; k = k + 1) {
+        if (run(arena, k) != 0) { failed = failed + 1; }
+        if (hash != wants[k]) { failed = failed + 1; }
+        reset_via(arena);
+    }
+}
+assert_eq(failed, 0, "all of them build and sound the same");
+assert_eq(alloc_used() - used, 0, "and leave nothing behind");
+
+var rc = assert_summary();
+syscall(SYS_EXIT, rc);

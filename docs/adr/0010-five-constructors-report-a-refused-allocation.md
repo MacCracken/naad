@@ -1,6 +1,6 @@
 # 0010 — Five constructors report a refused allocation
 
-**Status**: Accepted (narrows [0006](0006-refused-allocation-stops-at-the-null-page.md))
+**Status**: Accepted (narrows [0006](0006-refused-allocation-stops-at-the-null-page.md), extended by [0012](0012-parts-take-an-allocator.md))
 **Date**: 2026-11-15
 
 ## Context

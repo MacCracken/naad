@@ -19,10 +19,11 @@ var NAAD_ERR_INVALID_SAMPLE_RATE = (0 - 2);   # sample rate <= 0 or non-finite
 var NAAD_ERR_INVALID_PARAMETER   = (0 - 3);   # a named parameter out of range
 var NAAD_ERR_BUFFER_OVERFLOW     = (0 - 4);   # buffer op exceeded capacity
 var NAAD_ERR_COMPUTATION         = (0 - 5);   # computation produced invalid result
-# An allocation was refused. Returned only by the constructors ADR-0010 names
-# (noise_new, filter_biquad_new / _with_gain, filter_svf_new, modulation_lfo_new)
-# and by what builds on them. Everywhere else a refusal stops at the null page,
-# as ADR-0006 measured.
+# An allocation was refused. Returned by every form that takes an Allocator,
+# `..._a(al, ...)` (ADR-0012), by the constructors ADR-0010 names (noise_new,
+# filter_biquad_new / _with_gain, filter_svf_new, modulation_lfo_new) and by what
+# builds on them. Everywhere else a refusal stops at the null page, as ADR-0006
+# measured.
 var NAAD_ERR_ALLOCATION          = (0 - 6);
 
 # ================================================================
@@ -120,17 +121,24 @@ var NAAD_CHUNK = 256;
 # Returns 0, as vec_new does, when an allocation is refused or `n` is outside
 # [0, VEC_CAP_MAX]. The bound is what keeps `n * 8` from wrapping: through 2.3.3,
 # n = 2^61 + 1 allocated 8 bytes and then zeroed 2^61 slots past them, through
-# whatever the heap held next. noise_new checks for the 0 (ADR-0010); naad's
-# other callers go through _naad_vec_zeros_or_stop, which stops on it.
+# whatever the heap held next. The forms that take an Allocator check for the 0
+# (ADR-0012); naad's other callers go through _naad_vec_zeros_or_stop, which stops
+# on it.
 # ================================================================
 #must_use
 fn naad_vec_zeros(n) {
+    return naad_vec_zeros_a(default_alloc(), n);
+}
+
+# naad_vec_zeros_a -- the same vec, out of the Allocator `al`.
+#must_use
+fn naad_vec_zeros_a(al, n) {
     if (n < 0) { return 0; }
     if (n > VEC_CAP_MAX) { return 0; }
-    var v = vec_new();
+    var v = vec_new_a(al);
     if (v == 0) { return 0; }
     if (n > vec_cap(v)) {
-        var data = alloc(n * 8);
+        var data = alloc_via(al, n * 8);
         if (data == 0) { return 0; }
         store64(v, data);
         store64(v + 16, n);
@@ -147,7 +155,7 @@ fn naad_vec_zeros(n) {
 
 # ================================================================
 # _naad_vec_zeros_or_stop -- naad_vec_zeros for every caller ADR-0010 leaves
-# fail-stop, which is every caller but noise_new. Where naad_vec_zeros answers 0
+# fail-stop, which is every caller but the forms that take an Allocator. Where naad_vec_zeros answers 0
 # this stores through it, so the process stops here, at the null page, inside the
 # constructor, as it did through 2.3.3. Passing the 0 on instead would build an
 # object that looks whole and stops at its first sample: measured on
@@ -181,6 +189,14 @@ fn _naad_vec_new_or_stop() {
     return v;
 }
 
+# _naad_or_stop -- what a form with `_a` made, except that a refused allocation
+# stops at the null page. For the constructors ADR-0010 leaves fail-stop.
+#must_use
+fn _naad_or_stop(made) {
+    if (made == NAAD_ERR_ALLOCATION) { store64(0, 0); }
+    return made;
+}
+
 # ================================================================
 # naad_vec_copy -- a fresh vec holding `v`'s elements. For anything that keeps a
 # vec past the call: Rust takes these by value, so the caller can no longer reach
@@ -188,8 +204,18 @@ fn _naad_vec_new_or_stop() {
 # ================================================================
 #must_use
 fn naad_vec_copy(v) {
+    var out = naad_vec_copy_a(default_alloc(), v);
+    if (out == 0) { store64(out, 0); }
+    return out;
+}
+
+# naad_vec_copy_a -- the same copy, out of the Allocator `al`, or 0 when it has
+# nothing left.
+#must_use
+fn naad_vec_copy_a(al, v) {
     var n = vec_len(v);
-    var out = _naad_vec_zeros_or_stop(n);
+    var out = naad_vec_zeros_a(al, n);
+    if (out == 0) { return 0; }
     var src = load64(v);
     var dst = load64(out);
     var i = 0;

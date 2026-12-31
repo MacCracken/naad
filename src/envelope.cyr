@@ -65,6 +65,14 @@ struct Adsr {
 # pointer on success, or a negative NAAD_ERR_* on invalid parameters/sample rate.
 #must_use
 fn envelope_adsr_with_sample_rate(attack, decay, sustain, release, sample_rate) {
+    return _naad_or_stop(envelope_adsr_with_sample_rate_a(default_alloc(), attack, decay, sustain, release,
+        sample_rate));
+}
+
+# envelope_adsr_with_sample_rate_a -- the same envelope, out of the Allocator `al`,
+# or NAAD_ERR_ALLOCATION when it has nothing left (ADR-0012).
+#must_use
+fn envelope_adsr_with_sample_rate_a(al, attack, decay, sustain, release, sample_rate) {
     if (f64_lt(attack, 0) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
     if (f64_lt(decay, 0) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
     # Mirrors Rust `!(0.0..=1.0).contains(&sustain)`: error unless
@@ -78,7 +86,8 @@ fn envelope_adsr_with_sample_rate(attack, decay, sustain, release, sample_rate) 
     var e = validate_sample_rate(sample_rate);
     if (naad_is_err(e) == 1) { return e; }
 
-    var self = alloc(sizeof(Adsr));
+    var self = alloc_via(al, sizeof(Adsr));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     Adsr_set_attack_time(self, attack);
     Adsr_set_decay_time(self, decay);
     Adsr_set_sustain_level(self, sustain);
@@ -95,6 +104,13 @@ fn envelope_adsr_with_sample_rate(attack, decay, sustain, release, sample_rate) 
 #must_use
 fn envelope_adsr_new(attack, decay, sustain, release) {
     return envelope_adsr_with_sample_rate(attack, decay, sustain, release,
+      f64_from(ENV_DEFAULT_SAMPLE_RATE));
+}
+
+# envelope_adsr_new_a -- the same envelope, out of the Allocator `al`.
+#must_use
+fn envelope_adsr_new_a(al, attack, decay, sustain, release) {
+    return envelope_adsr_with_sample_rate_a(al, attack, decay, sustain, release,
       f64_from(ENV_DEFAULT_SAMPLE_RATE));
 }
 

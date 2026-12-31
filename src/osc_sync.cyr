@@ -17,16 +17,24 @@ struct HardSync { master; slave; }
 
 # ================================================================
 # hardsync_new -- construct a master (Saw) / slave pair. Returns the struct
-# pointer on success, or a negative NAAD_ERR_* if either oscillator failed.
+# pointer on success, or a negative NAAD_ERR_* if either oscillator failed or an
+# allocation is refused.
 # ================================================================
 #must_use
 fn hardsync_new(master_freq, slave_freq, slave_waveform, sample_rate) {
-    var master = osc_new(WAVEFORM_SAW, master_freq, sample_rate);
+    return hardsync_new_a(default_alloc(), master_freq, slave_freq, slave_waveform, sample_rate);
+}
+
+# hardsync_new_a -- the same pair, out of the Allocator `al` (ADR-0012).
+#must_use
+fn hardsync_new_a(al, master_freq, slave_freq, slave_waveform, sample_rate) {
+    var master = osc_new_a(al, WAVEFORM_SAW, master_freq, sample_rate);
     if (naad_is_err(master) == 1) { return master; }
-    var slave = osc_new(slave_waveform, slave_freq, sample_rate);
+    var slave = osc_new_a(al, slave_waveform, slave_freq, sample_rate);
     if (naad_is_err(slave) == 1) { return slave; }
 
-    var self = alloc(sizeof(HardSync));
+    var self = alloc_via(al, sizeof(HardSync));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     HardSync_set_master(self, master);
     HardSync_set_slave(self, slave);
     return self;

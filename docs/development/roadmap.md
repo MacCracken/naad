@@ -63,9 +63,13 @@ needs an ADR.
   (`filter_biquad_process_buffer`, in `src/weather.cyr`).
 - [ ] **What naad still owes a consumer.** Building and testing against naad is what
   finds the gaps its own suites cannot. A consumer that finds one files it in
-  `docs/development/issues/`. One is open there: constructors that take an `Allocator`
-  ([2026-12-31](issues/2026-12-31-constructors-that-take-an-allocator.md)). Their pins are in
-  "Retire `rust-old/`", and their state is in their own repositories.
+  `docs/development/issues/`. None is open there. Their pins are in "Retire `rust-old/`",
+  and their state is in their own repositories.
+- [ ] **An `Allocator` for what is built of the parts.** Waits for a consumer. The parts take
+  one since 2.3.9; reverb, effects, dynamics, EQ, drums, vocoder, formant, FM, physical models,
+  wavetables, granular and acoustics still call `alloc()`
+  ([ADR-0012](../adr/0012-parts-take-an-allocator.md)). nidhi builds its reverb, compressor
+  and limiter from here, and would be the first to gain.
 
 ## Looked at and not worth it
 

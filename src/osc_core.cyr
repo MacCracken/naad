@@ -118,11 +118,17 @@ struct Oscillator { waveform; frequency; phase; sample_rate; pulse_width; noise_
 # ================================================================
 # osc_new -- construct. Returns the struct pointer on success, or a negative
 # NAAD_ERR_* on invalid sample_rate/frequency (frequency is not validated for the
-# noise waveforms, matching the oracle), or NAAD_ERR_ALLOCATION when a noise
-# waveform's generator cannot be allocated.
+# noise waveforms, matching the oracle), or NAAD_ERR_ALLOCATION when an allocation
+# is refused.
 # ================================================================
 #must_use
 fn osc_new(waveform, frequency, sample_rate) {
+    return osc_new_a(default_alloc(), waveform, frequency, sample_rate);
+}
+
+# osc_new_a -- the same oscillator, out of the Allocator `al` (ADR-0012).
+#must_use
+fn osc_new_a(al, waveform, frequency, sample_rate) {
     # The oracle's `waveform` is an 8-variant enum, so an out-of-range value is
     # unrepresentable in Rust; Cyrius ints are signed and the port lost that.
     # Without this, a bad id leaves noise_gen null and osc_next_sample's noise
@@ -146,16 +152,17 @@ fn osc_new(waveform, frequency, sample_rate) {
 
     # Noise waveforms own a NoiseGenerator (White/Pink/Brown), matching the
     # oracle's Option<NoiseGenerator>; non-noise waveforms leave it null (0).
-    # noise_new reports a refused allocation (ADR-0010), and that code is passed
+    # noise_new_a reports a refused allocation (ADR-0010), and that code is passed
     # on rather than kept as the generator: a negative handle would be read far
     # from the null page.
     var noise_gen = 0;
-    if (waveform == WAVEFORM_WHITE_NOISE) { noise_gen = noise_new(NOISE_WHITE, OSC_NOISE_SEED); }
-    if (waveform == WAVEFORM_PINK_NOISE) { noise_gen = noise_new(NOISE_PINK, OSC_NOISE_SEED); }
-    if (waveform == WAVEFORM_BROWN_NOISE) { noise_gen = noise_new(NOISE_BROWN, OSC_NOISE_SEED); }
+    if (waveform == WAVEFORM_WHITE_NOISE) { noise_gen = noise_new_a(al, NOISE_WHITE, OSC_NOISE_SEED); }
+    if (waveform == WAVEFORM_PINK_NOISE) { noise_gen = noise_new_a(al, NOISE_PINK, OSC_NOISE_SEED); }
+    if (waveform == WAVEFORM_BROWN_NOISE) { noise_gen = noise_new_a(al, NOISE_BROWN, OSC_NOISE_SEED); }
     if (naad_is_err(noise_gen) == 1) { return noise_gen; }
 
-    var self = alloc(sizeof(Oscillator));
+    var self = alloc_via(al, sizeof(Oscillator));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     Oscillator_set_waveform(self, waveform);
     Oscillator_set_frequency(self, frequency);
     Oscillator_set_phase(self, 0);

@@ -38,8 +38,16 @@ fn _smoothing_coeff(time, sample_rate) {
 # reach ~63% of target); `initial_value` is the starting value.
 #must_use
 fn smoothing_new(smooth_time, sample_rate, initial_value) {
+    return _naad_or_stop(smoothing_new_a(default_alloc(), smooth_time, sample_rate, initial_value));
+}
+
+# smoothing_new_a -- the same smoother, out of the Allocator `al`, or
+# NAAD_ERR_ALLOCATION when it has nothing left (ADR-0012).
+#must_use
+fn smoothing_new_a(al, smooth_time, sample_rate, initial_value) {
     var time = f64_max(smooth_time, 0);
-    var self = alloc(sizeof(ParamSmoother));
+    var self = alloc_via(al, sizeof(ParamSmoother));
+    if (self == 0) { return NAAD_ERR_ALLOCATION; }
     ParamSmoother_set_current(self, initial_value);
     ParamSmoother_set_target(self, initial_value);
     ParamSmoother_set_coeff(self, _smoothing_coeff(time, sample_rate));
