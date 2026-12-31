@@ -28,7 +28,7 @@ struct ParamSmoother { current; target; coeff; sample_rate; smooth_time; }
 #must_use
 fn _smoothing_coeff(time, sample_rate) {
     if (f64_gt(time, 0) == 1) {
-        var expo = f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(time, sample_rate)));
+        var expo = ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(time, sample_rate)));
         return f64_sub(F64_ONE, expo);
     }
     return F64_ONE;

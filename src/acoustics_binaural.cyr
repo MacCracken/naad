@@ -73,7 +73,7 @@ fn naad_binaural_make_pair(az, el) {
     var right = vec_new();
     var i = 0;
     while (i < BIN_HRIR_LEN) {
-        var decay = f64_exp(f64_div(f64_mul(neg_k, f64_from(i)), f64_from(BIN_HRIR_LEN)));
+        var decay = ganita_f64_exp_cr(f64_div(f64_mul(neg_k, f64_from(i)), f64_from(BIN_HRIR_LEN)));
         vec_push(left, f64_mul(left_gain, decay));
         vec_push(right, f64_mul(right_gain, decay));
         i = i + 1;

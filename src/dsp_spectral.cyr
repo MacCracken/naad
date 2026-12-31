@@ -274,7 +274,7 @@ fn naad_chromagram(magnitudes, window_size, sample_rate) {
             if (f64_ge(freq, SPEC_C27_5) == 1 && f64_le(freq, upper) == 1) {
                 # MIDI note (fractional): 69 + 12 * log2(freq / 440).
                 var ratio = f64_div(freq, f64_from(440));
-                var log2 = f64_div(f64_ln(ratio), F64_LN2);
+                var log2 = f64_div(ganita_f64_ln_cr(ratio), F64_LN2);
                 var midi = f64_add(f64_from(69), f64_mul(f64_from(12), log2));
                 var pc = _dsp_rem_euclid_12(midi);
                 var pci = f64_to(f64_floor(pc));

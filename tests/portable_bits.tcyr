@@ -1,0 +1,117 @@
+# portable_bits.tcyr -- the same bits on every target, for all that goes through exp or ln.
+#
+# `f64_exp` and `f64_ln` are the processor's own instructions on x86_64 and software
+# elsewhere. Both are within 1 ulp and neither is always right, so a coefficient taken
+# from them could differ in its last bit between x86_64 and aarch64 (kiran found it by
+# comparing sounds). naad calls ganita's correctly rounded pair instead (ADR-0011), and
+# a correctly rounded value is one value.
+#
+# Each expected value was calculated outside naad: exp and ln to 80 decimal digits,
+# rounded once to f64, and the arithmetic around them in f64. The rows are places where
+# the builtins missed it. "x87" marks one that x86_64 had wrong, "arm" one that aarch64
+# had wrong, "both" one that both had. So the suite fails without the change on either.
+#
+# Runs against the shipped bundle. Regenerate with `cyrius distlib` after changing src/.
+
+include "lib/hisab.cyr"
+include "lib/goonj.cyr"
+include "dist/naad.cyr"
+
+alloc_init();
+
+# n / d as an f64.
+fn pb_fraction(n, d) { return f64_div(f64_from(n), f64_from(d)); }
+
+# ================================================================
+test_group("one-pole coefficients, 1 - exp(-1 / (time * rate))");
+var MS5 = pb_fraction(5, 1000);
+# A 5 ms smoother's coefficient at `rate`.
+fn pb_smoother(rate) { return ParamSmoother_coeff(smoothing_new(MS5, f64_from(rate), 0)); }
+assert_eq(dynamics_time_to_coeff(MS5, f64_from(20466)), 0x3F83EA8CADDCF240, "5 ms at 20,466 Hz (x87)");
+assert_eq(dynamics_time_to_coeff(MS5, f64_from(10150)), 0x3F93FAD74BD73CE0, "5 ms at 10,150 Hz (arm)");
+assert_eq(dynamics_time_to_coeff(MS5, f64_from(10738)), 0x3F92E55BF0B35BA0, "5 ms at 10,738 Hz (both)");
+assert_eq(pb_smoother(20466), 0x3F83EA8CADDCF240, "smoother, 5 ms at 20,466 Hz (x87)");
+assert_eq(pb_smoother(10150), 0x3F93FAD74BD73CE0, "smoother, 5 ms at 10,150 Hz (arm)");
+
+# A gate with 5 ms of attack and of release.
+fn pb_gate(rate) {
+    return dynamics_noise_gate_new(f64_from(0 - 30), MS5, 0, MS5, f64_from(rate));
+}
+assert_eq(NoiseGate_attack_coeff(pb_gate(20466)), 0x3F83EA8CADDCF240, "gate attack (x87)");
+assert_eq(NoiseGate_attack_coeff(pb_gate(10150)), 0x3F93FAD74BD73CE0, "gate attack (arm)");
+assert_eq(NoiseGate_release_coeff(pb_gate(20466)), 0x3F83EA8CADDCF240, "gate release (x87)");
+assert_eq(NoiseGate_release_coeff(pb_gate(10150)), 0x3F93FAD74BD73CE0, "gate release (arm)");
+
+# The de-esser's 2 ms coefficient at `rate`.
+fn pb_deesser(rate) {
+    return DeEsser_smooth_coeff(eq_deesser_new(f64_from(2000), f64_from(0 - 30), f64_from(rate)));
+}
+assert_eq(pb_deesser(17058), 0x3F9D946143040760, "de-esser at 17,058 Hz (x87)");
+assert_eq(pb_deesser(8900), 0x3FABF89295914590, "de-esser at 8,900 Hz (arm)");
+assert_eq(pb_deesser(9263), 0x3FAAE77889A8CB70, "de-esser at 9,263 Hz (both)");
+
+# ================================================================
+test_group("drum decays, exp(-6.9 / samples)");
+# What a kick of 100 ms keeps of its body from one sample to the next.
+fn pb_kick(rate) {
+    return KickDrum_body_decay(drum_kick_new(f64_from(150), f64_from(40), f64_from(100), F64_HALF, f64_from(rate)));
+}
+# The same of a hi-hat, 30 ms closed and 200 ms open.
+fn pb_hat(open, rate) { return HiHat_decay(drum_hihat_new(open, f64_from(rate))); }
+assert_eq(pb_kick(12631), 0x3FEFD35F04362C35, "kick, 100 ms at 12,631 Hz (x87)");
+assert_eq(pb_kick(8345), 0x3FEFBC8B5929A4CB, "kick, 100 ms at 8,345 Hz (arm)");
+assert_eq(pb_kick(16497), 0x3FEFDDCED0A5301F, "kick, 100 ms at 16,497 Hz (both)");
+assert_eq(pb_hat(0, 54097), 0x3FEFDD3EA1388BE1, "closed hat at 54,097 Hz (x87)");
+assert_eq(pb_hat(0, 27042), 0x3FEFBA9EC1E6A005, "closed hat at 27,042 Hz (arm)");
+assert_eq(pb_hat(0, 27874), 0x3FEFBCAEB8AE2B09, "closed hat at 27,874 Hz (both)");
+assert_eq(pb_hat(1, 72411), 0x3FEFFC190E6AF361, "open hat at 72,411 Hz (x87)");
+assert_eq(pb_hat(1, 26123), 0x3FEFF5302BDC0865, "open hat at 26,123 Hz (arm)");
+assert_eq(pb_hat(1, 28449), 0x3FEFF612552F9A6D, "open hat at 28,449 Hz (both)");
+
+# ================================================================
+test_group("vocoder followers and band centres");
+# Band `index` of a vocoder with `count` of them.
+fn pb_band(count, low, high, rate, index) {
+    return vec_get(Vocoder_bands(vocoder_new(count, f64_from(low), f64_from(high), f64_from(rate))), index);
+}
+# The frequency its filters sit at, in Hz.
+fn pb_centre(band) { return BiquadFilter_frequency(VocoderBand_analysis_filter(band)); }
+# The Q of its filters.
+fn pb_width(band) { return BiquadFilter_q(VocoderBand_analysis_filter(band)); }
+assert_eq(VocoderBand_attack_coeff(pb_band(1, 100, 3000, 20466, 0)), 0x3F83EA8CADDCF240, "attack at 20,466 Hz (x87)");
+assert_eq(VocoderBand_attack_coeff(pb_band(1, 100, 3000, 10150, 0)), 0x3F93FAD74BD73CE0, "attack at 10,150 Hz (arm)");
+assert_eq(VocoderBand_release_coeff(pb_band(1, 100, 3000, 10678, 0)), 0x3F73228168D28880, "release at 10,678 Hz (x87)");
+assert_eq(VocoderBand_release_coeff(pb_band(1, 100, 3000, 8144, 0)), 0x3F7911FFCE6B9E80, "release at 8,144 Hz (both)");
+assert_eq(pb_centre(pb_band(5, 50, 10000, 44100, 3)), 0x40A4C64BBFE6F5B5, "4th of 5 from 50 to 10,000 Hz (x87)");
+assert_eq(pb_centre(pb_band(8, 100, 6000, 44100, 1)), 0x40666F6EEFEBF0B7, "2nd of 8 from 100 to 6,000 Hz (arm)");
+assert_eq(pb_width(pb_band(8, 100, 6000, 44100, 1)), 0x3FF421595FBA062A, "and how narrow it is");
+
+# ================================================================
+test_group("the Gaussian window, exp(-x * x / 2)");
+# The window at i / 4000 of a grain.
+fn pb_window(i) { return granular_window_value(GRAIN_WINDOW_GAUSSIAN, pb_fraction(i, 4000)); }
+assert_eq(pb_window(1238), 0x3FEC91B672FDA955, "at 1238 / 4000 (x87)");
+assert_eq(pb_window(1196), 0x3FEC345C668A8DC5, "at 1196 / 4000 (arm)");
+assert_eq(pb_window(1260), 0x3FECC1113E2EC1D9, "at 1260 / 4000 (both)");
+
+# ================================================================
+test_group("decibels and cents");
+assert_eq(naad_amplitude_to_db(pb_fraction(6535, 100)), 0x4042270759E2E5E2, "65.35 in dB (both)");
+assert_eq(naad_amplitude_to_db(pb_fraction(9, 100)), 0xC034EA47420E1A42, "0.09 in dB (arm)");
+assert_eq(naad_amplitude_to_db(pb_fraction(1275, 100)), 0x40361C364F33A39C, "12.75 in dB (both)");
+assert_eq(tuning_cents(f64_from(440), f64_from(5441)), 0x40B101F4A7686DD6, "440 to 5,441 Hz in cents (both)");
+assert_eq(tuning_cents(f64_from(440), f64_from(25)), 0xC0B36501151E74E0, "440 to 25 Hz in cents (arm)");
+assert_eq(tuning_cents(f64_from(440), f64_from(2699)), 0x40A888705CBCC9D6, "440 to 2,699 Hz in cents (both)");
+
+# ================================================================
+# No row here was wrong before on either target: the head's 32 decays come from fixed
+# arguments. They hold the rule, not the repair.
+test_group("the head's impulse, exp(-3 * i / 32)");
+var pb_ear = HrtfPair_left(naad_binaural_make_pair(0, 0));
+assert_eq(vec_get(pb_ear, 0), F64_ONE, "sample 0");
+assert_eq(vec_get(pb_ear, 1), 0x3FED22E6A0197C03, "sample 1");
+assert_eq(vec_get(pb_ear, 7), 0x3FE099F41FFBE580, "sample 7");
+assert_eq(vec_get(pb_ear, 31), 0x3FABFF11ACDADE73, "sample 31");
+
+var rc = assert_summary();
+syscall(SYS_EXIT, rc);

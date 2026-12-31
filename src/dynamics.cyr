@@ -11,7 +11,7 @@
 # Methods become free `dynamics_*` functions on the struct pointer.
 #
 # Requires (from the build/test unit): stdlib alloc/vec + math (F64_ONE/TWO/
-# HALF, f64_max, f64_clamp), builtins (f64_exp/abs), dsp_util.cyr
+# HALF, f64_max, f64_clamp), ganita_f64_exp_cr, the builtin f64_abs, dsp_util.cyr
 # (naad_amplitude_to_db, db_to_amplitude_lut) and error.cyr (flush_denormal,
 # naad_is_finite). No `include` lines -- the entry orders the modules.
 
@@ -40,7 +40,7 @@ struct LevelDetector {
 #must_use
 fn dynamics_time_to_coeff(time, sample_rate) {
     if (f64_le(time, 0) == 1) { return F64_ONE; }
-    var e = f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(time, sample_rate)));
+    var e = ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(time, sample_rate)));
     return f64_sub(F64_ONE, e);
 }
 
@@ -272,10 +272,10 @@ fn dynamics_noise_gate_new(threshold_db, attack, hold, release, sample_rate) {
     NoiseGate_set_hold_counter(self, 0);
     NoiseGate_set_hold_samples(self, hold_samples);
     NoiseGate_set_attack_coeff(self,
-      f64_sub(F64_ONE, f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(attack_time, sample_rate)))));
+      f64_sub(F64_ONE, ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(attack_time, sample_rate)))));
     var rc = F64_ONE;
     if (f64_gt(release, 0) == 1) {
-        rc = f64_sub(F64_ONE, f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(release, sample_rate))));
+        rc = f64_sub(F64_ONE, ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(release, sample_rate))));
     }
     NoiseGate_set_release_coeff(self, rc);
     return self;

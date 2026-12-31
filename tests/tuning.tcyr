@@ -185,10 +185,11 @@ assert_eq(naad_is_finite(f64_round_ties_away(0x7FF8000000000000)), 0, "NaN stays
 assert_eq(f64_round_ties_away(0x7FF0000000000000), 0x7FF0000000000000, "+inf stays +inf");
 
 # End to end. Each even note k is searched for a frequency whose fractional MIDI
-# value is exactly k + 0.5 under this target's own ln, so the test does not pin
-# x87 bits. Both frequencies named below are ties on x86-64.
+# value is exactly k + 0.5 under the ln that tuning_freq_to_midi takes. That was the
+# target's own until 2.3.8, and is the correctly rounded one since, so both
+# frequencies named below are ties on every target.
 fn midi_of(freq) {
-    var lg = f64_div(f64_ln(f64_div(freq, f64_from(440))), F64_LN2);
+    var lg = f64_div(ganita_f64_ln_cr(f64_div(freq, f64_from(440))), F64_LN2);
     return f64_add(f64_from(69), f64_mul(f64_from(12), lg));
 }
 # A frequency within 32 ulps of k + 0.5's that lands exactly on it, or 0 if none.

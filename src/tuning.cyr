@@ -60,7 +60,7 @@ fn tuning_midi_to_freq(note) {
 fn tuning_freq_to_midi(freq) {
     if (f64_le(freq, 0) == 1) { return 0; }
     var ratio = f64_div(freq, f64_from(440));
-    var log2 = f64_div(f64_ln(ratio), F64_LN2);
+    var log2 = f64_div(ganita_f64_ln_cr(ratio), F64_LN2);
     var note = f64_add(f64_from(69), f64_mul(f64_from(12), log2));
     var clamped = f64_clamp(f64_round_ties_away(note), 0, f64_from(127));
     return f64_to(clamped);
@@ -74,7 +74,7 @@ fn tuning_freq_to_midi(freq) {
 fn tuning_cents(f1, f2) {
     if (f64_le(f1, 0) == 1) { return 0; }
     if (f64_le(f2, 0) == 1) { return 0; }
-    var log2 = f64_div(f64_ln(f64_div(f2, f1)), F64_LN2);
+    var log2 = f64_div(ganita_f64_ln_cr(f64_div(f2, f1)), F64_LN2);
     return f64_mul(f64_from(1200), log2);
 }
 

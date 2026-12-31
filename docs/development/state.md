@@ -8,6 +8,14 @@
 `VERSION` at the repo root is the source of truth for the current number. The
 entries below are the release record.
 
+**2.3.8** — exp and ln are ganita's correctly rounded ones, in all 19 places, so naad's results
+have the same bits on x86_64, Windows and aarch64
+([ADR-0011](../adr/0011-exp-and-ln-are-correctly-rounded.md)). Measured over 1,009,154 values
+in 40 streams, 19 move on x86_64 and 2,803 on aarch64, by at most 1.8e-15 of a stream's peak.
+The compressor, limiter, gate and de-esser take about 90 cycles a sample more for it.
+`scripts/target-bits-check.sh` keeps the builtins out, in CI. kiran's issue is archived. Suite:
+**43 suites / 3582 assertions**.
+
 **2.3.7** — `fit_polynomial` is now `naad_fit_polynomial`, because kimiya has a
 `fit_polynomial` of its own with seven arguments, and kiran links both. The rest of the
 bundle's code is 2.3.6's, line for line, so no result moves. No consumer calls the function.
@@ -335,7 +343,7 @@ coeffs) and per-sample heap allocations eliminated on 4 hot buffer paths
   `cyrius distlib`, and diff `lib/` against `~/.cyrius/versions/<pin>/lib`.
 - Build: `cyrius build src/main.cyr build/naad`
 - Test **everything**: bare `cyrius test` auto-discovers and runs every
-  `tests/**/*.tcyr` (measured: 42 suites at 2.3.6). This is the only test step in
+  `tests/**/*.tcyr` (measured: 43 suites at 2.3.8). This is the only test step in
   `.github/workflows/ci.yml`.
 - Test **one** suite: `cyrius test tests/<mod>.tcyr`. Both forms are real.
 - **`cyrius fmt <file>.cyr` rewrites the file in place** and prints nothing.
@@ -361,7 +369,8 @@ consumed.
   `HVec3_x`, `num_fft` / `num_ifft`, `num_dct` / `num_idct` and `calc_bspline`.
   (`f64_fmod` is the stdlib's, from `lib/math.cyr`, since hisab 3.6.0. The least-squares
   solver behind `naad_fit_polynomial` is naad's own thin QR since 2.2.0, ADR-0002. From
-  `ganita` naad calls only `f64_pow`, `f64_tan` and `f64_tanh`.)
+  `ganita` naad calls `f64_pow`, `f64_tan`, `f64_tanh` and, since 2.3.8, `ganita_f64_exp_cr`
+  and `ganita_f64_ln_cr`.)
 - **goonj** — `[deps.goonj]` in `cyrius.cyml`, git+tag, `modules =
   ["dist/goonj.cyr"]`. Acoustics engine consumed by the `acoustics_*` wrapper
   modules. Live and wired — it is *not* commented out.
@@ -467,7 +476,8 @@ Consequences for the port review:
 Eight repos declare naad, all on cyrius 6.7.24 (2026-12-29). dhvani, garjan, ghurni, svara,
 nidhi, prani and hoosh pin 2.3.6, and vansh pins 2.3.5. hoosh and vansh take it for svara.
 None of them calls `fit_polynomial`, so 2.3.7 needs no change in any of them. kiran's port
-links naad beside kimiya, which takes 2.3.7.
+links naad beside kimiya, which takes 2.3.7 or later. 2.3.8 needs no change either: a consumer
+gets its bits by moving its pin.
 
 From 2.3.5, taking 2.3.6 means hisab 3.6.0, goonj 2.4.0 and cyrius 6.7.23 or later in the
 same step. No public name or signature moved in 2.3.6, and svara 3.14.0's sweep is
@@ -478,7 +488,7 @@ own suites were not run against it.
 
 Per-module parity tracked in [`port-audit.md`](port-audit.md). Summary:
 
-**41 / 41 modules ported — PORT COMPLETE** · **3541 assertions green across 42
+**41 / 41 modules ported — PORT COMPLETE** · **3582 assertions green across 43
 suites**, covering **all 452 public fns** (0 untested; 67 `_`-prefixed internal
 helpers are exercised through their public callers) · `dist/naad.cyr` bundle assembled and collision-audited to zero across
 all **841** top-level symbols — `fn`, `var`, `const` and `struct` alike, against
@@ -535,6 +545,11 @@ including the naad/goonj error-code overlap.
 per-sample path it stands for, in raw bits. A change to a per-sample path has to reach its
 form, and that suite is what says so
 ([ADR-0009](../adr/0009-block-forms-are-a-second-copy.md)).
+
+`tests/portable_bits.tcyr` holds every coefficient that goes through exp or ln to a value
+calculated outside naad, at arguments where x87 or the aarch64 software missed it
+([ADR-0011](../adr/0011-exp-and-ln-are-correctly-rounded.md)). `cyrius test --aarch64` runs any
+suite under qemu.
 
 `tests/alloc_refused.tcyr` replaces the stdlib `alloc` with one that refuses chosen
 requests, and holds the five constructors ADR-0010 names to `NAAD_ERR_ALLOCATION`. It

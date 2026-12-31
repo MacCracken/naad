@@ -93,29 +93,31 @@ fn vocoder_new(num_bands, low_freq, high_freq, sample_rate) {
     if (f64_le(low_freq, 0) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
     if (f64_le(high_freq, low_freq) == 1) { return NAAD_ERR_INVALID_PARAMETER; }
 
-    var log_low = f64_ln(low_freq);
-    var log_high = f64_ln(high_freq);
+    var log_low = ganita_f64_ln_cr(low_freq);
+    var log_high = ganita_f64_ln_cr(high_freq);
     var step = 0;
     if (num_bands > 1) {
         step = f64_div(f64_sub(log_high, log_low), f64_from(num_bands - 1));
     }
 
     # Envelope follower coefficients: ~5ms attack, ~20ms release.
-    var attack_coeff = f64_sub(F64_ONE, f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(VOCODER_C0_005, sample_rate))));
-    var release_coeff = f64_sub(F64_ONE, f64_exp(f64_div(f64_neg(F64_ONE), f64_mul(VOCODER_C0_02, sample_rate))));
+    var attack_coeff = f64_sub(F64_ONE,
+      ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(VOCODER_C0_005, sample_rate))));
+    var release_coeff = f64_sub(F64_ONE,
+      ganita_f64_exp_cr(f64_div(f64_neg(F64_ONE), f64_mul(VOCODER_C0_02, sample_rate))));
 
     var nyq_safe = f64_mul(sample_rate, VOCODER_C0_49);
     var bands = vec_new();
     var i = 0;
     while (i < num_bands) {
-        var center = f64_exp(f64_add(log_low, f64_mul(step, f64_from(i))));
+        var center = ganita_f64_exp_cr(f64_add(log_low, f64_mul(step, f64_from(i))));
         # Clamp to Nyquist safety.
         center = f64_min(center, nyq_safe);
         # Q scales with band spacing: Q ~ 1/(exp(step)-1) so adjacent bands
         # overlap at their -3dB points; single-band fallback Q = 4.0.
         var q = f64_from(4);
         if (f64_gt(step, 0) == 1) {
-            q = f64_clamp(f64_div(F64_ONE, f64_sub(f64_exp(step), F64_ONE)), F64_ONE, f64_from(20));
+            q = f64_clamp(f64_div(F64_ONE, f64_sub(ganita_f64_exp_cr(step), F64_ONE)), F64_ONE, f64_from(20));
         }
 
         var analysis_filter = filter_biquad_new(NAAD_FILTER_BANDPASS, sample_rate, center, q);

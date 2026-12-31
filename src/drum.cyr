@@ -42,7 +42,7 @@ var DRUM_F800_6 = 0x408904CCCCCCCCCD;   # 800.6
 #must_use
 fn _drum_decay_coeff(samples) {
     if (f64_gt(samples, 0) == 1) {
-        return f64_exp(f64_div(DRUM_NEG_6_9, samples));
+        return ganita_f64_exp_cr(f64_div(DRUM_NEG_6_9, samples));
     }
     return 0;
 }
@@ -344,7 +344,7 @@ fn drum_hihat_new(open, sample_rate) {
     var decay_ms = f64_from(30);
     if (open == 1) { decay_ms = f64_from(200); }
     var decay_samples = f64_mul(f64_div(decay_ms, f64_from(1000)), sample_rate);
-    var decay = f64_exp(f64_div(DRUM_NEG_6_9, decay_samples));
+    var decay = ganita_f64_exp_cr(f64_div(DRUM_NEG_6_9, decay_samples));
 
     # Inharmonic metallic frequencies (classic 808 ratios).
     var frequencies = vec_new();

@@ -63,8 +63,9 @@ needs an ADR.
   (`filter_biquad_process_buffer`, in `src/weather.cyr`).
 - [ ] **What naad still owes a consumer.** Building and testing against naad is what
   finds the gaps its own suites cannot. A consumer that finds one files it in
-  `docs/development/issues/`, where none is open. Their pins are in "Retire `rust-old/`",
-  and their state is in their own repositories.
+  `docs/development/issues/`. One is open there: constructors that take an `Allocator`
+  ([2026-12-31](issues/2026-12-31-constructors-that-take-an-allocator.md)). Their pins are in
+  "Retire `rust-old/`", and their state is in their own repositories.
 
 ## Looked at and not worth it
 

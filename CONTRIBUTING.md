@@ -77,9 +77,9 @@ suite (this is exactly what CI runs), and `cyrius test tests/<mod>.tcyr` runs on
 file. Use the single-suite form while iterating and the bare form before pushing.
 
 CI (`.github/workflows/ci.yml`) runs a `CHANGELOG.md`-vs-`VERSION` check, then
-`cyrius deps`, `cyrius build` (a warning fails it), the symbol-collision gate, a check
-that `dist/` matches `src/`, `cyrius audit`, `cyrius deny`, `cyrius fuzz` and
-`cyrius test`. `cyrius vet` and `cyrius coverage` are local.
+`cyrius deps`, `cyrius build` (a warning fails it), `scripts/target-bits-check.sh`, the
+symbol-collision gate, a check that `dist/` matches `src/`, `cyrius audit`,
+`cyrius deny`, `cyrius fuzz` and `cyrius test`. `cyrius vet` and `cyrius coverage` are local.
 
 ### `cyrius fmt` rewrites your file in place
 

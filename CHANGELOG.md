@@ -5,6 +5,78 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.8] - The same bits on every target
+
+2026-12-31. naad's own results no longer depend on the processor in their last digit, which
+closes the issue kiran filed. **Some last digits move, on x86_64 too**, by at most 1.8e-15 of a
+stream's peak where it was measured. No name, signature, dependency or pin changes, and the
+consumer floor stays cyrius 6.7.23. Suite: **43 suites / 3,582 assertions**.
+
+### Changed
+
+- **exp and ln are ganita's correctly rounded ones**
+  ([ADR-0011](docs/adr/0011-exp-and-ln-are-correctly-rounded.md),
+  [issue](docs/development/issues/archived/2026-12-30-the-same-bits-on-arm.md)), in the 19 places
+  that called `f64_exp` and `f64_ln`. Those two are x87 instructions on x86_64 and software
+  elsewhere, each within 1 ulp and not always the same one. 40 streams from every generator,
+  1,009,154 values, differed in 2,790 between x86_64 and aarch64, and differ in none now, nor on
+  Windows.
+- **What moved, against 2.3.7.** Values that differ, and the largest move as a part of the
+  stream's peak. The other 32 streams keep their bits on both.
+
+  | Stream | values | x86_64 | | aarch64 | |
+  |---|---:|---:|---:|---:|---:|
+  | compressor | 120,000 | 1 | 6.3e-17 | 697 | 1.7e-15 |
+  | limiter | 80,000 | 0 | | 68 | 1.4e-15 |
+  | de-esser | 40,040 | 4 | 2.0e-16 | 448 | 5.9e-16 |
+  | Gaussian grains | 24,000 | 6 | 1.1e-16 | 6 | 1.1e-16 |
+  | Gaussian window | 4,001 | 3 | 1.1e-16 | 3 | 1.1e-16 |
+  | `naad_amplitude_to_db` | 19,999 | 4 | 2.2e-17 | 1,279 | 8.9e-17 |
+  | cents and notes | 12,126 | 0 | | 302 | 1.5e-16 |
+  | `dynamics_time_to_coeff` | 3,000 | 1 | 1.8e-15 | 0 | |
+
+  The vocoder, the drums, the gate and the smoother take coefficients the same way. None of
+  theirs moved in these streams, and they can at other settings: of 184,001 sample rates, the
+  closed hi-hat's decay moves at 49 on x86_64 and at 227 on aarch64.
+
+### Performance
+
+- **A dB conversion takes about 90 cycles more**, which the dynamics pay on every sample. Cycles a
+  sample on x86_64, a Ryzen 7 5800H busy with other work (load 23), least of 25 alternated runs:
+
+  | Path | 2.3.7 | 2.3.8 |
+  |---|---:|---:|
+  | `dynamics_compressor_process_sample` | 369 | 455 |
+  | `dynamics_limiter_process_sample` | 350 | 439 |
+  | `dynamics_noise_gate_process_sample` | 223 | 306 |
+  | `eq_deesser_process_sample` | 765 | 870 |
+
+  Gaussian grains stay within the noise. Everything else pays once, about 100 cycles for each
+  coefficient. ADR-0011 has the cheaper choice and why it was not taken.
+
+### Added
+
+- `scripts/target-bits-check.sh`, which CI runs: it fails when `src/` calls a builtin whose bits
+  depend on the target (`f64_exp`, `f64_exp2`, `f64_ln`, `f64_log2`, `f64_atan`).
+- `tests/portable_bits.tcyr`, 41 assertions. It holds the coefficients to values calculated outside
+  naad to 80 decimal digits, at arguments the builtins missed. Against the 2.3.7 bundle 23 fail on
+  x86_64 and 24 on aarch64.
+
+### Changed in the tests
+
+- `tests/tuning.tcyr` looks for frequencies that are exact ties under the logarithm that
+  `tuning_freq_to_midi` takes. It used `f64_ln` for that and uses the correctly rounded one now.
+  No expected value changed.
+
+### Verified
+
+- All 43 suites pass on x86_64 and on aarch64 under qemu, and `tests/portable_bits.tcyr` on Windows
+  under wine as well. `cyrius audit` exits 0, and `cyrius deny`, `cyrius fuzz` (1,586 checks), the
+  collision gate, `cyrius deps --locked` and `cyrius distlib --check` all pass.
+- **What is not covered**: goonj and hisab have their own calls. goonj takes both builtins for
+  absorption, air and room impulses. Four of its room reverbs, 80,000 samples, have the same bits
+  on both targets, and nothing makes sure that another does.
+
 ## [2.3.7] - `fit_polynomial` leaves its name to kimiya
 
 **One public name changes**: `fit_polynomial` is now `naad_fit_polynomial`. Nothing else in

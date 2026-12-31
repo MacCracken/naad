@@ -43,7 +43,7 @@ fn granular_window_value(win, t) {
     if (win == GRAIN_WINDOW_GAUSSIAN) {
         # sigma = 0.4, centred at 0.5; exp(-0.5 * x * x)
         var x = f64_div(f64_sub(tc, F64_HALF), GRAIN_C0_4);
-        return f64_exp(f64_mul(f64_neg(F64_HALF), f64_mul(x, x)));
+        return ganita_f64_exp_cr(f64_mul(f64_neg(F64_HALF), f64_mul(x, x)));
     }
     if (win == GRAIN_WINDOW_TUKEY) {
         # Tukey window, alpha = 0.5 -> half_alpha = 0.25.

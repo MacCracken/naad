@@ -5,7 +5,7 @@
 # were `&[f32]` / `&mut [f32]` become stdlib `vec` handles (f64 per slot).
 # The `SmoothingMode` / `SpectralWindow` enums become integer constants.
 # Requires (from the build/test unit): stdlib alloc/vec + math/ganita
-# (F64_* constants, f64_ln/pow/tanh/sin/cos/sqrt/clamp). No `include` lines.
+# (F64_* constants, f64_pow/tanh/sin/cos/sqrt/clamp, ganita_f64_ln_cr). No `include` lines.
 #
 # The `synthesis`-gated half of the Rust file, which needs hisab, lives in
 # dsp_spectral.cyr. `eval_polynomial` is pure f64, so it stays here.
@@ -31,10 +31,12 @@ var DSP_U32_MAX = 0x41EFFFFFFFE00000;   # 4294967295.0 (xorshift32 output range)
 # ================================================================
 
 # 20 * log10(amplitude); -inf for amplitude <= 0. log10(x) = ln(x)/ln(10).
+# The logarithm is the correctly rounded one, here on every sample of a compressor too:
+# f64_ln differs between targets in the last bit. ADR-0011 has what it costs.
 #must_use
 fn naad_amplitude_to_db(amplitude) {
     if (f64_le(amplitude, 0) == 1) { return NAAD_NEG_INF; }
-    var log10 = f64_div(f64_ln(amplitude), F64_LN10);
+    var log10 = f64_div(ganita_f64_ln_cr(amplitude), F64_LN10);
     return f64_mul(f64_from(20), log10);
 }
 

@@ -70,6 +70,11 @@ jobs:
             exit 1
           fi
 
+      - name: Same bits on every target
+        # f64_exp and f64_ln are x87 on x86_64 and software elsewhere, and differ in
+        # the last bit now and then (ADR-0011). No suite can see a new call in general.
+        run: ./scripts/target-bits-check.sh
+
       - name: Symbol-collision gate
         # Cyrius has ONE FLAT NAMESPACE once distlib bundles are concatenated by
         # a consumer. Duplicate top-level `fn`s warn; duplicate top-level `var`s
